@@ -129,7 +129,7 @@ pub const KO: Strings = Strings {
     #[cfg(target_os = "macos")]
     shortcuts: ShortcutStrings {
         label: "단축키를 상대 컴퓨터로 보내기",
-        hint: "뷰어 창 밖을 클릭하거나 Control+Option+Command+Esc를 눌러 단축키 전송을 일시 중지합니다.",
+        hint: "원격 화면 창 밖을 클릭하거나 Control+Option+Command+Esc를 누르면 단축키 전송을 잠시 멈춥니다.",
         input_monitoring: "입력 모니터링 설정 열기",
         permissions: "시스템 설정에서 손쉬운 사용 허용",
     },

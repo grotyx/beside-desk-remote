@@ -4,3 +4,4 @@
 *.swp
 .DS_Store
 .claude/worktrees/
+__pycache__/

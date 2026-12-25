@@ -808,7 +808,7 @@ pub const KO: S = S {
     relay_help: "직접 연결이 안 될 때만 중계 서버를 씁니다. 화면과 입력은 암호화된 채로 전달되며, 연결 경로에 \"중계 서버 경유\"로 표시됩니다.",
     relay_urls: "중계 서버 주소 (한 줄에 하나)",
     directory: "ID 서버 주소",
-    directory_help: "비워 두면 ID 없이 IP로만 연결합니다.",
+    directory_help: "비워 두면 ID를 쓰지 않고 주소나 연결 코드로 연결합니다.",
     url_hint: "https://relay.example.com",
     dir_hint: "https://id.example.com",
     url_bad: "http:// 또는 https://로 시작하는 주소를 입력하세요.",
@@ -951,7 +951,7 @@ pub const KO: S = S {
     no_display_fix_win: "설정 → 원격 접속에서 가상 디스플레이 확인 ›",
     no_display_fix: "모니터 없이 화면을 공유하는 방법 ›",
     // F-UI
-    rebind_warning: "허용하고 기억하면 이 키가 노드의 키로 등록되어 다음부터 승인 없이 접속할 수 있습니다.",
+    rebind_warning: "허용하고 기억하면 이 기기에서 승인 없이 접속할 수 있는 앱이 기존 앱에서 이 앱으로 바뀝니다.",
     remember_note_unattended: "무인 접속이 켜져 있어, 이 기기는 앞으로 비밀번호만으로 지금 허용한 권한만큼 승인 없이 접속할 수 있습니다",
     approve_note_unat: "일회용 비밀번호로 연결하면 내가 승인합니다. 기억한 기기는 무인 접속 비밀번호로 승인 없이 접속할 수 있습니다.",
     approve_note_rules: "승인 필요 여부는 기기와 Tailscale 규칙에 따라 달라집니다.",
@@ -1008,10 +1008,10 @@ pub const KO: S = S {
     update_changing: "설정 변경 중…",
     update_held: |d| {
         format!(
-            "세션이나 뷰어 창 또는 업데이트 잠금 때문에 보안 수정이 포함된 업데이트가 {d}일 동안 지연되었습니다."
+            "원격 세션, 원격 화면 창 또는 업데이트 잠금 때문에 업데이트가 {d}일 동안 미뤄졌습니다. 보안 수정도 함께 미뤄질 수 있습니다."
         )
     },
-    update_session_busy: "뷰어 창을 닫거나 원격 세션이 끝날 때까지 기다린 뒤 지금 업데이트를 다시 누르세요.",
+    update_session_busy: "열려 있는 원격 화면 창은 닫고, 진행 중인 원격 세션은 끝날 때까지 기다린 다음 지금 업데이트를 다시 누르세요.",
     update_failed: "업데이트 작업 실패",
     update_unknown: "아직 새 버전을 확인하지 않았습니다",
     update_latest: "최신 버전입니다",

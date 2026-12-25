@@ -5447,7 +5447,7 @@ dependencies = [
 
 [[package]]
 name = "rc"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "async-trait",
  "ed25519-dalek",
@@ -5485,7 +5485,7 @@ dependencies = [
 
 [[package]]
 name = "rc-audio"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -5504,7 +5504,7 @@ dependencies = [
 
 [[package]]
 name = "rc-auth"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "hkdf 0.13.0",
  "hmac 0.13.0",
@@ -5524,7 +5524,7 @@ dependencies = [
 
 [[package]]
 name = "rc-capture"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "ashpd",
  "async-channel",
@@ -5552,7 +5552,7 @@ dependencies = [
 
 [[package]]
 name = "rc-codec"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "bytes",
  "openh264",
@@ -5565,7 +5565,7 @@ dependencies = [
 
 [[package]]
 name = "rc-codec-mf"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "bytes",
  "rc-core",
@@ -5574,7 +5574,7 @@ dependencies = [
 
 [[package]]
 name = "rc-core"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "async-trait",
  "bitflags 2.13.2",
@@ -5589,7 +5589,7 @@ dependencies = [
 
 [[package]]
 name = "rc-directory"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.3",
@@ -5608,7 +5608,7 @@ dependencies = [
 
 [[package]]
 name = "rc-host"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5634,7 +5634,7 @@ dependencies = [
 
 [[package]]
 name = "rc-input"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -5651,14 +5651,14 @@ dependencies = [
 
 [[package]]
 name = "rc-opus-sys"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "rc-platform"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "async-trait",
  "bytes",
@@ -5674,7 +5674,7 @@ dependencies = [
 
 [[package]]
 name = "rc-proto"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "bytes",
  "proptest",
@@ -5687,7 +5687,7 @@ dependencies = [
 
 [[package]]
 name = "rc-store"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "apple-native-keyring-store",
  "getrandom 0.4.3",
@@ -5706,7 +5706,7 @@ dependencies = [
 
 [[package]]
 name = "rc-tailnet"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "async-trait",
  "rc-core",
@@ -5721,7 +5721,7 @@ dependencies = [
 
 [[package]]
 name = "rc-testkit"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "async-trait",
  "bytes",
@@ -5732,7 +5732,7 @@ dependencies = [
 
 [[package]]
 name = "rc-transfer"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "arboard",
  "blake3",
@@ -5754,7 +5754,7 @@ dependencies = [
 
 [[package]]
 name = "rc-transport"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "async-trait",
  "getrandom 0.4.3",
@@ -5774,7 +5774,7 @@ dependencies = [
 
 [[package]]
 name = "rc-ui"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "async-trait",
  "block2 0.6.2",
@@ -5812,7 +5812,7 @@ dependencies = [
 
 [[package]]
 name = "rc-viewer"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "bytes",
  "rand_core 0.6.4",
@@ -5829,7 +5829,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vpx-sys"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "cc",
 ]
