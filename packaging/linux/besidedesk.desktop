@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=BesideDesk
+GenericName=Remote Desktop
+Comment=See and control your other computers
+Exec=besidedesk gui
+Icon=besidedesk
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=remote;desktop;control;screen;share;
+StartupWMClass=besidedesk

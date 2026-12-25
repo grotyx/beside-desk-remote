@@ -1,0 +1,26 @@
+[package]
+name = "rc-codec"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# B10-VP9 (PLAN §12 #15): H.264 is patent-pooled; public builds are VP9 only. `h264` adds OpenH264
+# (built from source) and the Windows Media Foundation hardware encoder, for private builds.
+h264 = ["dep:openh264", "dep:openh264-sys2", "dep:rc-codec-mf"]
+
+[dependencies]
+rc-core.workspace = true
+rc-proto.workspace = true
+bytes.workspace = true
+rc-vpx-sys = { path = "../rc-vpx-sys" }
+openh264 = { version = "0.9.10", default-features = false, features = ["source"], optional = true }
+# option ids and structs for the in-place rate change (h264.rs set_rate); the same build openh264 uses
+openh264-sys2 = { version = "0.9.10", default-features = false, optional = true }
+# Windows Media Foundation hardware encoder (no C deps; Unavailable on other OSes).
+rc-codec-mf = { path = "../rc-codec-mf", optional = true }

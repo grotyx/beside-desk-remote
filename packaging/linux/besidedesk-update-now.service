@@ -1,0 +1,17 @@
+# B12-UPDATE: installs a newer signed BesideDesk release on request (.deb only).
+# Checks the manifest signature, then the file's size and SHA-256, downloads into
+# /var/cache/besidedesk (root only) and runs apt-get. Running windows keep their session and
+# restart into the new version once nothing runs. Settings reports a failed request.
+[Unit]
+Description=BesideDesk requested update
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/besidedesk update apply --now
+# never reads anything a user can write
+ProtectHome=yes
+PrivateTmp=yes
+Nice=10
+IOSchedulingClass=idle

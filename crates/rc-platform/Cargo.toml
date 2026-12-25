@@ -1,0 +1,54 @@
+[package]
+name = "rc-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# Plan §3 rc-platform (B6-SECDESK): Windows service + SYSTEM agent plumbing. The pipe protocol and
+# the media proxy are plain Rust (tested on Linux); Win32 lives in src/win.rs.
+[dependencies]
+rc-core.workspace = true
+rc-proto.workspace = true
+prost.workspace = true
+bytes.workspace = true
+async-trait.workspace = true
+tokio = { workspace = true, features = ["sync", "rt", "time", "macros", "io-util"] }
+zeroize.workspace = true # B7-SECFIX admin pipe password buffers
+
+[target.'cfg(windows)'.dependencies]
+tokio = { workspace = true, features = ["net"] }
+getrandom = "0.4.3" # agent pipe names (same version as rc-host / rc-store)
+windows-service = "0.8.1" # SCM (MIT OR Apache-2.0, Mullvad)
+windows-sys = { version = "0.61.2", features = [
+    "Wdk_Foundation", # with the next two: NtCreateFile relative to a folder handle (read_unlinked)
+    "Wdk_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_Devices_DeviceAndDriverInstallation", # B9-AUTO virtual display driver (SetupAPI)
+    "Win32_Devices_Display", # B10 the agent's active display paths (QueryDisplayConfig)
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authentication_Identity",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography", # B9-AUTO the driver catalog's signer, TrustedPublisher
+    "Win32_Security_WinTrust", # B10 the driver catalog's signature (WinVerifyTrust)
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_Debug", # with SystemInformation: SetupQueryInfOriginalFileInformationW
+    "Win32_System_Environment", # B12-UPDATE the user's environment for a GUI the service reopens
+    "Win32_System_SystemInformation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_Storage_FileSystem", # B9-AUTO the driver settings folder with its own DACL
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["sync", "rt", "rt-multi-thread", "time", "macros", "io-util", "test-util"] }

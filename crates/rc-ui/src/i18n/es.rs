@@ -1,0 +1,380 @@
+//! Español (Spanish). Fields left out fall back to English.
+#![allow(clippy::needless_update)]
+
+use super::{EN, S, SoundLabels};
+use crate::viewer::style::{EN as VIEWER_EN, Strings};
+use rc_core::CloseReason;
+
+fn close_reason(r: CloseReason) -> &'static str {
+    use CloseReason::*;
+    match r {
+        LocalClose => "cerrada aquí",
+        Denied => "denegada",
+        ConsentTimeout => "tiempo de aprobación agotado",
+        AuthFailed => "error de autenticación",
+        RateLimited { .. } => "intentos limitados",
+        Busy => "otra sesión activa",
+        VersionMismatch => "versiones incompatibles",
+        Policy => "bloqueada por política",
+        Kicked => "finalizada por la otra parte",
+        PermissionViolation => "infracción de permisos",
+        ProtocolError => "error de protocolo",
+        Timeout => "sin respuesta",
+        Network => "red perdida",
+        HostKeyMismatch => "clave del dispositivo distinta",
+        Shutdown => "app cerrada",
+        OtpRequired => "se necesita contraseña de un solo uso",
+    }
+}
+
+pub const TEXT: S = S {
+    sound: SoundLabels {
+        label: "Sonido del equipo",
+        warning: "Se pueden oír las llamadas y las notificaciones.",
+        remember: "Al recordar el dispositivo se guardan los permisos seleccionados.",
+        existing_device: "Para guardar los cambios, edita el acceso del dispositivo en Ajustes.",
+        account_warning: "Se aplica a todos los dispositivos cubiertos por esta regla de cuenta.",
+        preset: "Todo salvo el sonido",
+        enable_device: "Activar el sonido para este dispositivo",
+        sharing: "Compartiendo el sonido del equipo",
+        sharing_paused: "Sonido del equipo en pausa",
+        stop: "Dejar de compartir sonido",
+        request: "Solicitar sonido",
+        mute: "Silenciar",
+        volume: "Volumen",
+        states: [
+            "Listo",
+            "Reproduciendo",
+            "Detenido",
+            "Audio en uso",
+            "Audio no disponible",
+            "Sonido denegado",
+            "En pausa por conexión lenta",
+            "En pausa",
+        ],
+    },
+    transfer_state,
+    app_name: "BesideDesk",
+    mac_permissions_host: "Permite BesideDesk en Privacidad y seguridad › Grabación de pantalla y Accesibilidad, y vuelve a abrirlo",
+    share_title: "Compartir este equipo",
+    ready: "Listo",
+    paused: "Entrantes en pausa",
+    sharing_now: "Compartiendo",
+    sharing_off: "Compartir desactivado",
+    sharing_off_body: "Este equipo no se comparte en esta ejecución. Aún puedes conectarte a otros equipos.",
+    my_id: "Mi ID",
+    my_address: "Mi dirección",
+    no_address: "Buscando dirección",
+    otp: "Contraseña de un solo uso",
+    otp_none: "Sin contraseña · genera una nueva",
+    otp_hidden: "Contraseña de un solo uso, oculta",
+    copy: "Copiar",
+    copied: "Copiado al portapapeles",
+    hide: "Ocultar",
+    show: "Mostrar",
+    refresh: "Nueva contraseña",
+    remaining: |s| format!("Quedan {}:{:02}", s / 60, s % 60),
+    approve_note: "Tú apruebas cada sesión antes de empezar a compartir.",
+    pause_incoming: "Pausar entrantes",
+    resume_incoming: "Reanudar entrantes",
+    connect_title: "Conectar con otro equipo",
+    detected_id: "Reconocido como ID de dispositivo",
+    detected_ip: "Reconocido como dirección IP",
+    detected_host: "Reconocido como nombre de host",
+    detect_empty: "Introduce el ID o la dirección que aparece en la otra pantalla.",
+    detect_bad: "No es un ID ni una dirección.",
+    connect: "Conectar",
+    connect_to: |t| format!("Conectar con {t}"),
+    otp_help: "Introduce la contraseña de 8 dígitos que aparece en la otra pantalla, o déjalo vacío si ese equipo te deja entrar sin ella.",
+    otp_help_pinned: "Si este dispositivo te recuerda, puedes dejarlo vacío. La otra parte aún debe permitirlo.",
+    cancel: "Cancelar",
+    verify: "Verificar contraseña",
+    launch_failed: |e| format!("No se pudo abrir la ventana de conexión: {e}"),
+    consent_title: "Solicitud para compartir pantalla",
+    consent_sub: "Alguien quiere ver la pantalla de este equipo.",
+    new_device: "Dispositivo nuevo",
+    peer_name: "Nombre",
+    peer_name_note: "elegido por quien solicita",
+    device: "Dispositivo",
+    route: "Ruta",
+    tailnet_id: "Identidad de Tailscale",
+    scam_title: "Si una llamada inesperada te pidió instalar una app o enviar dinero, no compartas.",
+    scam_body: "Conocer tu contraseña no convierte a nadie en un agente de confianza.",
+    allow_header: "Permitir en esta sesión",
+    perm_view: "Ver pantalla",
+    perm_control: "Control de teclado y ratón",
+    perm_control_note: "permite abrir apps y modificar archivos",
+    expires: |s| format!("La solicitud caduca en {}:{:02}", s / 60, s % 60),
+    deny: "Denegar",
+    allow: "Permitir compartir pantalla",
+    allow_wait: |s| format!("Permitir compartir pantalla · {s} s"),
+    esc_hint: "Esc para denegar",
+    denied_toast: "Solicitud denegada",
+    allowed_toast: "Pantalla compartida permitida",
+    banner_title: "Compartiendo · BesideDesk",
+    banner_sharing: "Compartiendo",
+    banner_view: "Viendo",
+    banner_view_control: "Viendo y controlando",
+    banner_input_paused: "Control en pausa",
+    stop_control: "Detener control",
+    resume_control: "Reanudar control",
+    disconnect: "Desconectar",
+    path_lan: "LAN",
+    path_direct: "Internet, directo",
+    path_relay: "Por servidor de retransmisión",
+    path_tailnet: "Tailscale",
+    path_memory: "En memoria (prueba)",
+    nav_home: "Inicio",
+    nav_devices: "Contactos",
+    nav_history: "Historial",
+    nav_settings: "Ajustes",
+    nav_group: "Sección",
+    other_addrs: |a| format!("También: {a}"),
+    conn_kind: "Conectar por",
+    tab_id: "ID",
+    tab_ip: "IP / LAN",
+    tab_tailscale: "Tailscale",
+    tailscale_later: "Tailscale llegará en M4.",
+    id_needs_server: "Las conexiones por ID necesitan un servidor de ID (Ajustes).",
+    partner_id: "ID del otro equipo",
+    partner_addr: "IP o nombre de host del otro equipo",
+    hint_id: "123 456 789",
+    hint_ip: "192.168.0.20 o pc.local",
+    detect_empty_id: "Introduce el ID de 9 dígitos que aparece en la otra pantalla.",
+    detect_bad_id: "No es un ID de 9 dígitos. Para una dirección IP elige IP / LAN.",
+    detect_bad_ip: "No es una dirección IP ni un nombre de host.",
+    recent: "Recientes",
+    recent_empty: "Aún no hay conexiones.",
+    recent_fill: |t| format!("{t}, rellenar"),
+    unverified: "Sin verificar",
+    last_try: |t| format!("Último intento {t}"),
+    fingerprint: "Huella",
+    not_connected_yet: "Aún sin conectar",
+    add_device: "Añadir dispositivo",
+    edit_device: "Editar dispositivo",
+    edit: "Editar",
+    book_empty: "No hay dispositivos guardados.",
+    book_empty_body: "Guarda un ID o una dirección para conectar en un paso.",
+    book_note: "Tú eliges este nombre. No procede del dispositivo.",
+    name: "Nombre",
+    name_hint: "PC del trabajo",
+    target: "ID o dirección",
+    name_empty: "Introduce un nombre.",
+    save: "Guardar",
+    delete: "Eliminar",
+    book_error: |e| {
+        format!(
+            "No se pudo leer la lista de contactos ({e}). Corrige o mueve el archivo y vuelve a abrir."
+        )
+    },
+    save_failed: |e| format!("No se pudo guardar: {e}"),
+    history_empty: "Aún no hay registros.",
+    history_note: "Nunca se registran pantallas, contraseñas ni texto escrito.",
+    history_corrupt: "Falló la comprobación de integridad del registro",
+    history_corrupt_body: |e| {
+        format!(
+            "El registro se modificó o se cortó ({e}). Se rechazan sesiones nuevas hasta que se corrija."
+        )
+    },
+    unknown_device: "Dispositivo desconocido",
+    ev_session_start: "Sesión iniciada",
+    ev_session_end: "Sesión finalizada",
+    ev_auth_ok: "Contraseña aceptada",
+    ev_auth_fail: "Contraseña rechazada",
+    ev_allowed: "Compartir permitido",
+    ev_denied: "Compartir denegado",
+    ev_rate: "Intentos limitados",
+    ev_perm: "Permisos cambiados",
+    ev_otp: "Contraseña nueva generada",
+    ev_violation: "Infracción de protocolo",
+    ev_device_not_saved: "Dispositivo no guardado",
+    ev_other: "Otro evento",
+    retry_after: |s| format!("espera {s} s"),
+    prev: "Anterior",
+    next: "Siguiente",
+    page_of: |a, b| format!("{a} de {b}"),
+    close_reason,
+    sec_general: "General",
+    about: "Acerca de",
+    about_terms: "Se distribuye bajo la licencia AGPL-3.0-only y sin garantía.",
+    about_star_note: "¿Te gusta BesideDesk? Una estrella en GitHub ayuda a que otros lo encuentren.",
+    about_star: "Dar una estrella en GitHub",
+    about_manual: "Manual de usuario",
+    about_homepage: "Sitio web",
+    about_privacy: "Política de privacidad",
+    about_license: "Licencia",
+    about_notices: "Avisos de código abierto",
+    sec_access: "Acceso remoto",
+    sec_advanced: "Avanzado",
+    sec_network: "Red",
+    language: "Idioma",
+    theme: "Tema",
+    theme_system: "Sistema",
+    theme_light: "Claro",
+    theme_dark: "Oscuro",
+    motion: "Animaciones",
+    motion_system: "Sistema",
+    motion_reduced: "Reducir",
+    motion_off: "Desactivar",
+    incoming: "Permitir conexiones entrantes",
+    incoming_help: "Desactivado: nadie puede conectarse. Activado: tú sigues aprobando cada sesión.",
+    host_label: "Nombre del equipo",
+    host_label_help: "Se muestra a la otra parte al conectar.",
+    lan: "Detección en LAN",
+    lan_help: "Los dispositivos de esta red pueden encontrar este equipo. Su nombre no se anuncia.",
+    relay: "Usar servidor de retransmisión",
+    relay_help: "La retransmisión solo se usa si falla la conexión directa. La pantalla y la entrada siguen cifradas, y la ruta muestra “retransmisión”.",
+    relay_urls: "URL de retransmisión (una por línea)",
+    directory: "URL del servidor de ID",
+    directory_help: "Déjalo vacío para conectar solo por IP.",
+    url_hint: "https://relay.example.com",
+    dir_hint: "https://id.example.com",
+    url_bad: "Introduce una URL que empiece por http:// o https://.",
+    relay_need_url: "Introduce al menos una URL de retransmisión para usarla.",
+    ports: "Puertos",
+    quic_port: "Puerto de conexión",
+    probe_port: "Puerto de sondeo",
+    port_bad: "Introduce dos números distintos del 1 al 65535.",
+    restart_note: "Los cambios de puertos y de red se aplican en el próximo inicio.",
+    config_error: |e| {
+        format!(
+            "No se pudo leer el archivo de ajustes ({e}). Se bloquea el guardado para no sobrescribirlo."
+        )
+    },
+    remember_device: "Recordar este dispositivo",
+    remember_note: "No permite el acceso desatendido",
+    // B9-AUTO
+    vd_section: "Pantalla",
+    vd_mac_title: "Crear una pantalla temporal si no hay monitor",
+    vd_mac_help: "Crea una pantalla de 1920×1080 al autorizar la vista y la elimina al terminar de compartir.",
+    vd_mac_active: "Pantalla temporal activa",
+    vd_title: "Pantalla virtual",
+    vd_installed: "Instalada. Se activa sola cuando no hay ningún monitor conectado",
+    vd_missing: "No instalada. Vuelve a instalar BesideDesk para añadirla",
+    no_display_fix_win: "Pantalla virtual en Ajustes → Acceso remoto ›",
+    // B11-TAILACL: connect without an OTP; Settings → Security → Tailscale access
+    otp_needed: "Este equipo necesita una contraseña de un solo uso. Introduce el código de 8 dígitos que aparece en su pantalla.",
+    ts_acl_title: "Acceso por Tailscale",
+    ts_acl_help: "Qué dispositivos de Tailscale pueden conectarse sin contraseña de un solo uso. Quién es cada dispositivo lo dice el Tailscale de este equipo, no el otro lado.",
+    ts_acl_account: "Dispositivos con sesión en mi cuenta de Tailscale",
+    ts_acl_account_help: |l| {
+        format!(
+            "Tu cuenta aquí: {l}. Nunca incluye otras cuentas ni dispositivos compartidos contigo."
+        )
+    },
+    ts_acl_account_unknown: "Tailscale no se está ejecutando aquí y la cuenta es desconocida: esta regla no se aplica a ningún dispositivo.",
+    ts_acl_otp: "Pedir contraseña",
+    ts_acl_ask: "Preguntarme",
+    ts_acl_allow: "Permitir sin preguntar",
+    ts_acl_use_account: "Regla de la cuenta",
+    ts_acl_devices: "Dispositivos de Tailscale",
+    ts_acl_devices_help: "La regla de un dispositivo prevalece sobre la de la cuenta. Un dispositivo de otra cuenta (compartido contigo) solo entra con su propia regla.",
+    ts_acl_online: "en línea",
+    ts_acl_offline: "sin conexión",
+    ts_acl_none: "Aún no hay dispositivos de Tailscale",
+    ts_acl_warn_account: "Cualquiera que use un dispositivo con sesión en tu cuenta de Tailscale podrá controlar este equipo sin aviso. Un dispositivo robado conserva el acceso hasta que lo quites de tu tailnet. Todo lo que se ejecute en el dispositivo cuenta como ese dispositivo: otras cuentas de usuario, contenedores y máquinas virtuales.",
+    ts_acl_warn_device: "Cualquiera que use este dispositivo podrá controlar este equipo sin aviso. Si lo roban, conserva el acceso hasta que lo quites de tu tailnet. Todo lo que se ejecute en el dispositivo cuenta como ese dispositivo: otras cuentas de usuario, contenedores y máquinas virtuales.",
+    ts_acl_key: |k| format!("Huella de la app {k}"),
+    ts_acl_key_help: "Solo la app con esta huella entra sin preguntar; cualquier otra desde ese dispositivo se pregunta antes.",
+    ts_acl_forget_key: "Olvidar huella",
+    // B12-UPDATE
+    update_title: |v| format!("Versión {v}"),
+    update_automatic: "Actualizaciones automáticas",
+    update_check_now: "Comprobar ahora",
+    update_install_now: "Actualizar ahora",
+    update_checking: "Buscando actualizaciones…",
+    update_installing: "Actualizando…",
+    update_changing: "Cambiando el ajuste…",
+    update_held: |d| {
+        format!(
+            "Las actualizaciones, incluidas las de seguridad, llevan {d} días bloqueadas por una sesión, una ventana del visor o el bloqueo de actualización."
+        )
+    },
+    update_session_busy: "Cierra las ventanas del visor o espera a que termine la sesión remota. Luego pulsa Actualizar ahora de nuevo.",
+    update_failed: "Error de actualización",
+    update_unknown: "Aún no se ha buscado una versión nueva",
+    update_latest: "Tienes la versión más reciente",
+    update_pending: |v| format!("Nueva versión {v}: se instala sola cuando no hay nadie conectado"),
+    update_available: |v| format!("La versión {v} está disponible"),
+    update_installed: |v| format!("{v} instalada, esperando para reiniciar"),
+    updated_toast: |v| format!("BesideDesk se actualizó a {v}"),
+    ..EN
+};
+
+fn transfer_state(state: rc_core::TransferState) -> &'static str {
+    if state == rc_core::TransferState::ReceivedNotSaved {
+        "Se recibió el archivo, pero no se pudo guardar."
+    } else {
+        (EN.transfer_state)(state)
+    }
+}
+
+pub const VIEWER: Strings = Strings {
+    translate_shortcuts: "Adaptar los atajos al equipo remoto",
+    translate_shortcuts_hint: "Desactiva esta opción para enviar Ctrl+C al Terminal de un Mac.",
+    #[cfg(target_os = "macos")]
+    shortcuts: crate::viewer::style::ShortcutStrings {
+        label: "Enviar atajos al equipo remoto",
+        hint: "Haz clic fuera del visor o pulsa Control+Opción+Comando+Esc para pausar el envío de atajos.",
+        input_monitoring: "Abrir los ajustes de monitorización de entrada",
+        permissions: "Permitir Accesibilidad en Ajustes del Sistema",
+    },
+    sound: &TEXT.sound,
+    transfer_state,
+    cancel_rejected: "No se pudo solicitar la cancelación. Inténtalo de nuevo.",
+    preference_save_failed: "No se pudieron guardar los ajustes de visualización.",
+    clipboard_skipped: |reason| {
+        use rc_core::ClipboardSkipReason::*;
+        match reason {
+            UnsupportedType => {
+                "No se copiaron los archivos del portapapeles porque la selección contiene un enlace o un tipo de archivo no compatible."
+            }
+            InvalidName => {
+                "No se copiaron los archivos del portapapeles porque la selección contiene un nombre que no se puede copiar."
+            }
+            Unreadable => {
+                "No se copiaron los archivos del portapapeles porque la selección no está disponible o no se puede leer."
+            }
+            DropInProgress => {
+                "No se copiaron los archivos del portapapeles porque hay una operación de arrastre a la pantalla en curso."
+            }
+            InvalidRemoteList => {
+                "No se copiaron los archivos porque la lista remota no es válida o supera los límites del portapapeles."
+            }
+        }
+    },
+    dialing: "Buscando el equipo",
+    authenticating: "Comprobando contraseña",
+    awaiting_consent: "Esperando aprobación",
+    preparing: "Preparando pantalla",
+    cancel: "Cancelar",
+    end: "Finalizar",
+    close: "Cerrar",
+    encrypted: "Cifrado",
+    view_only: "Solo ver",
+    controlling: "Con control",
+    request_control: "Solicitar control",
+    requested: "Solicitado",
+    fit: "Ajustar a ventana",
+    actual: "100 %",
+    quality: [
+        "Calidad: Auto",
+        "Calidad: Rápida",
+        "Calidad: Equilibrada",
+        "Calidad: Nítida",
+    ],
+    seconds_left: "s restantes",
+    ended: "La sesión ha terminado",
+    declined: "La otra parte lo denegó",
+    no_answer: "Sin respuesta de la otra parte",
+    wrong_password: "Contraseña incorrecta",
+    retry_in: |n| format!("Inténtalo de nuevo en {n} s"),
+    key_mismatch: "La clave del dispositivo no coincide",
+    busy: "Hay otra sesión en uso",
+    version_mismatch: "Versiones incompatibles",
+    no_response: "Sin respuesta",
+    kicked: "La otra parte finalizó la sesión",
+    refused: "Se rechazó la conexión",
+    needs_otp: "Este equipo necesita una contraseña de un solo uso",
+    ..VIEWER_EN
+};

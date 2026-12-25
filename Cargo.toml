@@ -1,0 +1,96 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/rc-core",
+    "crates/rc-proto",
+    "crates/rc-testkit",
+    "crates/rc-auth",
+    "crates/rc-transport",
+    "crates/rc-store",
+    "crates/rc-capture",
+    "crates/rc-codec",
+    "crates/rc-codec-mf",
+    "crates/rc-vpx-sys",
+    "crates/rc-audio",
+    "crates/rc-opus-sys",
+    "crates/rc-input",
+    "crates/rc-host",
+    "crates/rc-viewer",
+    "crates/rc-ui",
+    "crates/rc-tailnet",
+    "crates/rc-transfer",
+    "crates/rc-platform",
+    "apps/rc",
+    "apps/rc-directory",
+]
+# spikes are throwaway standalone packages; fuzz is a cargo-fuzz package (Q1).
+exclude = ["spikes/*", "fuzz"]
+
+[workspace.package]
+version = "0.1.31"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+license = "AGPL-3.0-only"
+
+# Only W0 (coordinator) edits this table. Crate-only dependencies live in each crate's Cargo.toml.
+[workspace.dependencies]
+# internal
+rc-core = { path = "crates/rc-core" }
+rc-proto = { path = "crates/rc-proto" }
+rc-testkit = { path = "crates/rc-testkit" }
+rc-audio = { path = "crates/rc-audio" }
+rc-auth = { path = "crates/rc-auth" }
+rc-transport = { path = "crates/rc-transport" }
+rc-store = { path = "crates/rc-store" }
+rc-capture = { path = "crates/rc-capture" }
+rc-codec = { path = "crates/rc-codec" }
+rc-input = { path = "crates/rc-input" }
+rc-host = { path = "crates/rc-host" }
+rc-viewer = { path = "crates/rc-viewer" }
+rc-ui = { path = "crates/rc-ui" }
+rc-transfer = { path = "crates/rc-transfer" }
+
+# common (versions re-checked on crates.io 2026-11-16; Cargo.lock pins the exact build)
+tokio = { version = "1.54.1", default-features = false }
+bytes = "1.12.1"
+prost = { version = "0.14.6", default-features = false, features = ["derive", "std"] }
+iroh = "1.4.1"
+rustls = { version = "0.23.46", default-features = false }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+tracing = "0.1.44"
+eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "wgpu", "wayland", "x11"] }
+egui = "0.37.0"
+wgpu = "30.0.2"
+zeroize = "1.9.1"
+bitflags = { version = "2.13.2", features = ["serde"] }
+async-trait = "0.1.92"
+sha2 = "0.11.1"
+proptest = "1.12.0"
+
+[workspace.lints.rust]
+unsafe_code = "deny"            # FFI files opt in with `#![allow(unsafe_code)]`
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny" # every unsafe block needs `// SAFETY:`
+dbg_macro = "warn"
+
+
+[workspace.lints.cargo]
+unused_workspace_dependencies = "allow" # pinned here for crate owners before they use them (plan §3)
+# shortcut: stub crates declare their plan §3 deps before using them; set back to "warn" after M1 stubs are implemented.
+unused_dependencies = "allow"
+
+# Dev builds: optimise dependencies (OpenH264's C code, QUIC crypto, wgpu) and the pixel crates.
+# At opt-level 0 a 4K session is CPU-bound (B5-PERF, apps/rc/tests/perf_x11.rs).
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev.package.rc-codec]
+opt-level = 3
+
+[profile.dev.package.rc-capture]
+opt-level = 3

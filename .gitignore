@@ -1,0 +1,6 @@
+/target
+**/target
+/out
+*.swp
+.DS_Store
+.claude/worktrees/

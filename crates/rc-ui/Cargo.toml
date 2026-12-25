@@ -1,0 +1,66 @@
+[package]
+name = "rc-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rc-core.workspace = true
+rc-store.workspace = true
+eframe = { workspace = true, features = ["clipboard"] }
+# G2 viewer: own winit loop for raw KeyCode (spikes/s3-ui FINDINGS §5.2-6). Versions match eframe 0.37's lock.
+egui-winit = { version = "0.37.0", default-features = false, features = ["accesskit"] }
+pollster = "1.0.1"
+tokio = { workspace = true, features = ["sync", "time", "rt"] }
+zeroize.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# local time in history / recent rows (already in the tree via other crates)
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+# clean_label drops format / separator characters (already in the tree through epaint)
+unicode-properties = { version = "0.1.5", default-features = false, features = ["general-category"] }
+# viewer files panel [Choose files…]: the OS file dialog (Linux: the XDG desktop portal, no GTK)
+rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
+
+# M2-KEY: T1 tray / menu bar on Windows + macOS (tray-icon's Linux backend is GTK, LGPL, never built).
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tray-icon = { version = "0.26.1", default-features = false }
+
+# T1 tray on Linux: StatusNotifierItem over D-Bus (Unlicense; zbus is already in the tree via eframe a11y)
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "0.13.2"
+ksni = { version = "0.3.7", default-features = false, features = ["tokio", "blocking"] }
+rustix = { version = "1.1.6", features = ["event", "fs"] }
+
+# B7-SECFIX: the SYSTEM agent's banner refuses data messages from other processes (UIPI filter).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Com", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+raw-window-handle = "0.6.2" # eframe's window handle type (already in the tree through eframe)
+tracing.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rc-input.workspace = true
+objc2 = "0.6.5"
+block2 = "0.6.2"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSEvent", "NSView", "NSWindow", "block2", "objc2-core-graphics"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFMachPort", "CFRunLoop"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGEvent", "CGEventTypes"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager"] }
+
+[dev-dependencies]
+rc-testkit.workspace = true
+rc-input.workspace = true
+bytes.workspace = true
+# B8-PKG examples/app_icons.rs: PNG encoder (already in the tree through egui_kittest's image)
+png = "0.18.1"
+proptest.workspace = true
+# same feature set as spikes/s3-ui (offscreen wgpu render, PNG save, eframe app harness)
+egui_kittest = { version = "0.37.0", features = ["wgpu", "snapshot", "eframe"] }
+# "macros": rc-testkit uses tokio::select! but only enables it in its own dev-deps
+tokio = { workspace = true, features = ["rt", "time", "macros"] }

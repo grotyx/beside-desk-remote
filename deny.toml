@@ -1,0 +1,79 @@
+[graph]
+all-features = true
+# Only the shipped platforms; drops wasm-only crates (Unlicense) pulled by iroh.
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc", "x86_64-apple-darwin", "aarch64-apple-darwin"]
+
+[advisories]
+version = 2
+# unmaintained (not vulnerable), no upgrade path; pulled in by eframe accesskit/atspi. Re-check at each eframe bump.
+ignore = [
+    { id = "RUSTSEC-2026-0370", reason = "zbus_names unmaintained via eframe a11y" },
+    { id = "RUSTSEC-2026-0371", reason = "zvariant unmaintained via eframe a11y" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive unmaintained via eframe a11y" },
+    { id = "RUSTSEC-2024-0436", reason = "paste unmaintained (proc-macro, compile-time only) via iroh netwatch" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained (not vulnerable), no successor; rc-ui local-time formatting + iroh-relay tokio-rustls-acme" },
+    # crypto-bigint 0.5 timing side channels: pulled by opaque-ke 4.0.1 -> elliptic-curve 0.13 for its
+    # generic traits only. Our suite is Ristretto255 (curve25519-dalek arithmetic); no crypto-bigint code
+    # runs on secrets. Drop when opaque-ke 5 is released (stable).
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 via opaque-ke 4.0.1; Ristretto255 suite does not use it" },
+    # curve25519-dalek 4.1.3 (opaque-ke 4 / spake2) picks the AVX-512 backend only on nightly; releases build on
+    # stable 1.100, so the serial/AVX2 backends run. 5.x is already on the fixed 5.1.0. Drop with opaque-ke 5.
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 AVX-512 path is nightly-only; release builds use stable" },
+]
+
+[licenses]
+version = 2
+# Owner decision 2026-11-16: proprietary, permissive only. Anything not listed (GPL, AGPL, LGPL, ...) is denied.
+# LGPL only as a dynamic link, decided at M5.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense", # public-domain dedication: ksni, the Linux tray (2026-11-22)
+    "BSL-1.0", # Boost: permissive, owner-approved 2026-11-16 (Windows clipboard)
+    # The project is AGPL-3.0-only (owner decision 2026-11-16): GPLv3-family deps are compatible.
+    # GPL-2.0-only is NOT (no "or later"), so it stays out.
+    "GPL-3.0-only",
+    "GPL-3.0-or-later",
+    "AGPL-3.0-only",
+    "AGPL-3.0-or-later",
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0-only",
+    "LGPL-3.0-or-later",
+    "Apache-2.0 WITH LLVM-exception", # Apache-2.0 plus extra permissions: AGPL-compatible (decision #2)
+]
+confidence-threshold = 0.93
+unused-allowed-license = "allow" # owner-mandated list, kept whole
+# Font files (OFL-1.1) bundled as assets are allowed: font license, not code copyleft (decision 2026-11-16).
+
+# Root CA certificate data (Mozilla list) via iroh-relay/iroh-dns; permissive data license.
+exceptions = [
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-roots" },
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
+]
+
+[licenses.private]
+ignore = true # our own publish = false crates
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+    { crate = "scrap", reason = "plan §3: banned (RustDesk lineage)" },
+    { crate = "rdev", reason = "plan §3: banned" },
+    { crate = "enigo", reason = "plan §3: banned" },
+    { crate = "sodiumoxide", reason = "plan §3: banned (unmaintained)" },
+    { crate = "hbb_common", reason = "RustDesk (AGPL)" },
+    { crate = "rustdesk", reason = "RustDesk (AGPL)" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

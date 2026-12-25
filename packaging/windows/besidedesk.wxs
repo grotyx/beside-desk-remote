@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  B8-PKG: per-machine MSI (WiX v4). Build with packaging/windows/build-msi.ps1, which passes:
+    Version     x.y.z from Cargo.toml
+    ExePath     the (signed) besidedesk.exe
+    IconPath    packaging/icons/besidedesk.ico
+    LicensePath LICENSE (AGPL-3.0-only)
+    NoticesPath THIRD-PARTY-NOTICES.html (cargo-about) or a "not for distribution" placeholder
+    FontLicensePath Pretendard-LICENSE.txt
+    VddDir      the checked virtual display driver package (B9-AUTO; build-msi.ps1 step 3)
+    VddLicensePath packaging/licenses/VirtualDisplayDriver-LICENSE.txt (MIT)
+  Program Files\BesideDesk: users cannot write there, and `besidedesk service install` copies the exe
+  to besidedesk-service.exe in the same folder (PLAN §12 #12).
+  F-WIN: the folder Id `InstallDir` is a private property (not all upper case), so no command line
+  (`msiexec ... INSTALLDIR=...`) can move the folder whose exe the custom actions run as SYSTEM;
+  the exe also refuses service commands unless it runs from Program Files\BesideDesk.
+  UpgradeCode never changes: it is what lets a newer MSI replace an older one.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="BesideDesk"
+           Manufacturer="Hwanis Inc."
+           Version="$(var.Version)"
+           UpgradeCode="A1E024CC-6695-49FC-9776-3D06FA033EF0"
+           Scope="perMachine"
+           Compressed="yes">
+    <!-- same version too: rebuilt 0.1.0 MSIs replace each other instead of installing side by side -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of BesideDesk is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="besidedesk.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="besidedesk.ico" />
+    <Property Id="ARPCONTACT" Value="contact@hwanis.com" />
+    <Property Id="ARPURLINFOABOUT" Value="https://besidedesk.hwanis.com" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="InstallDir" Name="BesideDesk">
+        <Component Id="MainExe">
+          <File Id="BesideDeskExe" Name="besidedesk.exe" Source="$(var.ExePath)" KeyPath="yes">
+            <!-- the exe with no arguments prints its usage; the window is `besidedesk gui` -->
+            <Shortcut Id="StartMenuShortcut"
+                      Directory="ProgramMenuFolder"
+                      Name="BesideDesk"
+                      Description="See and control your other computers"
+                      Arguments="gui"
+                      WorkingDirectory="InstallDir"
+                      Icon="besidedesk.ico"
+                      Advertise="yes" />
+          </File>
+        </Component>
+        <!-- one unversioned file per component: WiX can only generate their GUIDs that way (WIX0367) -->
+        <Component Id="LicenseFile">
+          <File Id="License" Name="LICENSE.txt" Source="$(var.LicensePath)" KeyPath="yes" />
+        </Component>
+        <Component Id="NoticesFile">
+          <File Id="Notices" Name="THIRD-PARTY-NOTICES.html" Source="$(var.NoticesPath)" KeyPath="yes" />
+        </Component>
+        <Component Id="FontLicenseFile">
+          <File Id="FontLicense" Name="Pretendard-LICENSE.txt" Source="$(var.FontLicensePath)" KeyPath="yes" />
+        </Component>
+        <Component Id="VddLicenseFile">
+          <File Id="VddLicense" Name="VirtualDisplayDriver-LICENSE.txt" Source="$(var.VddLicensePath)" KeyPath="yes" />
+        </Component>
+        <!-- B9-AUTO: the signed virtual display driver package, unmodified (admin-only folder:
+             `display-driver install` trusts the signer of the catalog it finds here) -->
+        <Directory Id="VddFolder" Name="vdd">
+          <Component Id="VddInf">
+            <File Id="VddInf" Name="MttVDD.inf" Source="$(var.VddDir)\MttVDD.inf" KeyPath="yes" />
+          </Component>
+          <Component Id="VddCat">
+            <File Id="VddCat" Name="mttvdd.cat" Source="$(var.VddDir)\mttvdd.cat" KeyPath="yes" />
+          </Component>
+          <Component Id="VddDll">
+            <File Id="VddDll" Name="MttVDD.dll" Source="$(var.VddDir)\MttVDD.dll" KeyPath="yes" />
+          </Component>
+          <Component Id="VddSettings">
+            <File Id="VddSettings" Name="vdd_settings.xml" Source="$(var.VddDir)\vdd_settings.xml" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main" Title="BesideDesk">
+      <ComponentRef Id="MainExe" />
+      <ComponentRef Id="LicenseFile" />
+      <ComponentRef Id="NoticesFile" />
+      <ComponentRef Id="FontLicenseFile" />
+      <ComponentRef Id="VddLicenseFile" />
+      <ComponentRef Id="VddInf" />
+      <ComponentRef Id="VddCat" />
+      <ComponentRef Id="VddDll" />
+      <ComponentRef Id="VddSettings" />
+    </Feature>
+
+    <!--
+      Uninstall removes the sign-in-screen service first, if `besidedesk service install` made one:
+      `besidedesk service uninstall` stops and deletes it, turns its unattended access off, restores
+      SoftwareSASGeneration, deletes its firewall rule and besidedesk-service.exe. Its profile (audit
+      log) stays. Not on a major upgrade (UPGRADINGPRODUCTCODE): the service keeps running.
+      F-WIN: install, upgrade and repair run `besidedesk service refresh` after the files are in
+      place, if the service exists: it stops the service, copies the new besidedesk.exe over
+      besidedesk-service.exe and starts it again (no questions; devices and password stay).
+      cmd /c ... <NUL: the exe pauses for Enter only when it owns its console; under cmd it does not,
+      and stdin is empty anyway, so the custom actions never wait.
+      Return="check" (fail closed): if the service cannot be removed, the uninstall rolls back instead
+      of leaving a SYSTEM service behind with its exe gone from the user's view; if it cannot be
+      refreshed, the install rolls back instead of leaving the old exe running as SYSTEM unnoticed.
+      B9-AUTO (owner 2026-11-17: installing must install everything it needs): a fresh install also
+      runs `besidedesk service install` with its no-setup flag (registered and started, but no firewall rule
+      and no listening port until an administrator runs `besidedesk service setup`; failure rolls
+      the install back like refresh) and, on every install/upgrade/repair, `besidedesk
+      display-driver install` (the bundled virtual display; Return="ignore": BesideDesk works
+      without it, the reason is in the MSI log and the service's log). Uninstall (not an upgrade)
+      runs `display-driver uninstall` after the service is gone: devices and driver package go,
+      C:\VirtualDisplayDriver (the user's settings) stays.
+    -->
+    <Property Id="BESIDEDESK_SERVICE">
+      <RegistrySearch Id="ServiceSearch" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\BesideDesk"
+                      Name="ImagePath" Type="raw" Bitness="always64" />
+    </Property>
+    <SetProperty Id="BesideDeskServiceUninstall"
+                 Value="&quot;[System64Folder]cmd.exe&quot; /d /c &quot;&quot;[InstallDir]besidedesk.exe&quot; service uninstall &lt;NUL&quot;"
+                 Before="BesideDeskServiceUninstall"
+                 Sequence="execute" />
+    <CustomAction Id="BesideDeskServiceUninstall"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixQuietExec64"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="check" />
+    <SetProperty Id="BesideDeskServiceRefresh"
+                 Value="&quot;[System64Folder]cmd.exe&quot; /d /c &quot;&quot;[InstallDir]besidedesk.exe&quot; service refresh &lt;NUL&quot;"
+                 Before="BesideDeskServiceRefresh"
+                 Sequence="execute" />
+    <CustomAction Id="BesideDeskServiceRefresh"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixQuietExec64"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="check" />
+    <SetProperty Id="BesideDeskServiceInstall"
+                 Value="&quot;[System64Folder]cmd.exe&quot; /d /c &quot;&quot;[InstallDir]besidedesk.exe&quot; service install --no-setup &lt;NUL&quot;"
+                 Before="BesideDeskServiceInstall"
+                 Sequence="execute" />
+    <CustomAction Id="BesideDeskServiceInstall"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixQuietExec64"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="check" />
+    <!-- B10: if the fresh install rolls back (the service did not start, or a later action
+         failed), undo `service install` too: no orphaned SYSTEM service, besidedesk-service.exe,
+         SoftwareSASGeneration change or firewall rule. Scheduled just before it, so it runs while
+         the installed exe is still there (the rollback of InstallFiles comes after it). -->
+    <SetProperty Id="BesideDeskServiceInstallRollback"
+                 Value="&quot;[System64Folder]cmd.exe&quot; /d /c &quot;&quot;[InstallDir]besidedesk.exe&quot; service uninstall &lt;NUL&quot;"
+                 Before="BesideDeskServiceInstallRollback"
+                 Sequence="execute" />
+    <CustomAction Id="BesideDeskServiceInstallRollback"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixQuietExec64"
+                  Execute="rollback"
+                  Impersonate="no"
+                  Return="ignore" />
+    <SetProperty Id="BesideDeskDriverInstall"
+                 Value="&quot;[System64Folder]cmd.exe&quot; /d /c &quot;&quot;[InstallDir]besidedesk.exe&quot; display-driver install &lt;NUL&quot;"
+                 Before="BesideDeskDriverInstall"
+                 Sequence="execute" />
+    <CustomAction Id="BesideDeskDriverInstall"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixQuietExec64"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+    <SetProperty Id="BesideDeskDriverUninstall"
+                 Value="&quot;[System64Folder]cmd.exe&quot; /d /c &quot;&quot;[InstallDir]besidedesk.exe&quot; display-driver uninstall &lt;NUL&quot;"
+                 Before="BesideDeskDriverUninstall"
+                 Sequence="execute" />
+    <CustomAction Id="BesideDeskDriverUninstall"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixQuietExec64"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="BesideDeskServiceUninstall" Before="BesideDeskDriverUninstall"
+              Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND BESIDEDESK_SERVICE" />
+      <Custom Action="BesideDeskDriverUninstall" Before="RemoveFiles"
+              Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="BesideDeskDriverInstall" After="InstallFiles"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="BesideDeskServiceRefresh" After="BesideDeskDriverInstall"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND BESIDEDESK_SERVICE" />
+      <Custom Action="BesideDeskServiceInstallRollback" After="BesideDeskServiceRefresh"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND NOT BESIDEDESK_SERVICE" />
+      <Custom Action="BesideDeskServiceInstall" After="BesideDeskServiceInstallRollback"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND NOT BESIDEDESK_SERVICE" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

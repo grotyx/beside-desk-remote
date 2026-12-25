@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- B8-PKG: build-app.sh fills @VERSION@ and @BUNDLE_ID@. -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>BesideDesk</string>
+    <key>CFBundleDisplayName</key>
+    <string>BesideDesk</string>
+    <key>CFBundleIdentifier</key>
+    <string>@BUNDLE_ID@</string>
+    <key>CFBundleExecutable</key>
+    <string>besidedesk</string>
+    <key>CFBundleIconFile</key>
+    <string>besidedesk</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@VERSION@</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>© 2026 Hwanis Inc.</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>12.3</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.utilities</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <!-- macOS 15 local network privacy: direct LAN connections and mDNS discovery (_rc._udp) -->
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>BesideDesk connects directly to your other computers on this network and finds them on the LAN.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_rc._udp</string>
+    </array>
+    <!--
+      12.3 = ScreenCaptureKit, the host's capture. Screen Recording and Accessibility have no
+      purpose-string key: macOS shows its own prompt naming the app; Home explains them.
+    -->
+</dict>
+</plist>

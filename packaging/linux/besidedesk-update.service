@@ -1,0 +1,18 @@
+# B12-UPDATE: installs a newer signed BesideDesk release (.deb only; the timer starts it).
+# Checks the manifest signature, then the file's size and SHA-256, downloads into
+# /var/cache/besidedesk (root only) and runs apt-get. Running windows keep their session and
+# restart into the new version once nothing runs. A failed check waits for the next round.
+[Unit]
+Description=BesideDesk automatic update
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# "-": a failed round (offline, feed down) is logged, not left as a failed unit
+ExecStart=-/usr/bin/besidedesk update apply
+# never reads anything a user can write
+ProtectHome=yes
+PrivateTmp=yes
+Nice=10
+IOSchedulingClass=idle

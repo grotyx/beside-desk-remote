@@ -1,0 +1,16 @@
+#!/bin/sh
+# B12-UPDATE: turn on the automatic update timer (also after an upgrade it installed itself).
+set -e
+if [ "$1" = configure ]; then
+    # sessions and viewer windows hold a shared lock on it; the updater waits for them
+    install -d -m 755 /var/lib/besidedesk
+    [ -f /var/lib/besidedesk/busy ] || install -m 644 /dev/null /var/lib/besidedesk/busy
+fi
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    case "$(systemctl is-enabled besidedesk-update.timer || true)" in
+        masked|masked-runtime) ;;
+        *) systemctl enable --now besidedesk-update.timer || true ;;
+    esac
+fi
+exit 0

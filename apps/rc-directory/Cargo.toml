@@ -1,0 +1,27 @@
+[package]
+name = "rc-directory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rc-core.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time", "macros", "signal", "sync"] }
+hyper = { version = "1.12.0", features = ["server", "http1"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+http-body-util = "0.1.5"
+serde.workspace = true
+serde_json.workspace = true
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+ed25519-dalek = { version = "3.0.0", default-features = false }
+getrandom = "0.4.3"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+rc-transport.workspace = true
+iroh.workspace = true

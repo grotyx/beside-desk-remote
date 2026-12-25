@@ -1,0 +1,25 @@
+1 VERSIONINFO
+FILEVERSION @NUMBERS@
+PRODUCTVERSION @NUMBERS@
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Hwanis Inc."
+            VALUE "FileDescription", "BesideDesk"
+            VALUE "FileVersion", "@VERSION@"
+            VALUE "InternalName", "besidedesk"
+            VALUE "LegalCopyright", L"\x00A9 2026 Hwanis Inc."
+            VALUE "OriginalFilename", "besidedesk.exe"
+            VALUE "ProductName", "BesideDesk"
+            VALUE "ProductVersion", "@VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

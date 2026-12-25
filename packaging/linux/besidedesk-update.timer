@@ -1,0 +1,11 @@
+# B12-UPDATE: looks for a newer BesideDesk 2 minutes after boot, then every 6 hours.
+[Unit]
+Description=BesideDesk automatic update check
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=6h
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

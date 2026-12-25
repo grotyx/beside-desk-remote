@@ -1,0 +1,10 @@
+#!/bin/sh
+# B12-UPDATE: purge removes the update download folder and the busy lock file.
+set -e
+if [ "$1" = purge ]; then
+    rm -rf /var/cache/besidedesk /var/lib/besidedesk
+fi
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+fi
+exit 0

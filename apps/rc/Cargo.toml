@@ -1,0 +1,72 @@
+[package]
+name = "rc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# the command users type; the package and its crates keep the internal `rc` names
+[[bin]]
+name = "besidedesk"
+path = "src/main.rs"
+
+[features]
+# Wayland host (portal + PipeWire): needs libpipewire-0.3-dev, libspa-0.2-dev, libclang-dev to build.
+wayland = ["rc-capture/wayland"]
+# H.264 (OpenH264 + Windows hardware encoder) next to VP9: private builds only, H.264 is
+# patent-pooled (PLAN §12 #15, docs/packaging.md).
+h264 = ["rc-codec/h264"]
+# Test packages only: `BESIDEDESK_UPDATE_URL` replaces the update feed (debug builds always).
+test-feed = []
+
+[dependencies]
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt", "ansi"] }
+rc-core.workspace = true
+rc-proto.workspace = true
+rc-auth.workspace = true
+rc-transport.workspace = true
+rc-store.workspace = true
+rc-capture.workspace = true
+rc-codec.workspace = true
+rc-input.workspace = true
+rc-host.workspace = true
+rc-viewer.workspace = true
+rc-ui.workspace = true
+rc-tailnet = { path = "../../crates/rc-tailnet" }
+rc-transfer = { workspace = true, features = ["os"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
+async-trait.workspace = true
+zeroize.workspace = true
+tracing.workspace = true
+# B12-UPDATE: the signed update manifest (same ed25519-dalek as rc-directory)
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+ed25519-dalek = { version = "3.0.0", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", features = ["termios", "process"] } # process: geteuid (update apply)
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+rc-platform = { path = "../../crates/rc-platform" } # B6-SECDESK service + agent
+tempfile = "3.27.0" # service setup: a fresh copy folder of the user's files per call
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3.0.12"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "io-util"] }
+rc-testkit.workspace = true
+tempfile = "3.27.0"
+# e2e_relay only: local relay + directory. Never a normal dependency (no test relay in a product build).
+iroh-relay = { version = "1.4.1", features = ["server"] }
+iroh.workspace = true
+rc-directory = { path = "../rc-directory" }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+x11rb = "0.13.2"

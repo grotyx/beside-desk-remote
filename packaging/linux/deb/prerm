@@ -1,0 +1,8 @@
+#!/bin/sh
+# B12-UPDATE: the timer goes with the package, never on an upgrade (the timer's own service
+# runs the upgrade).
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl disable --now besidedesk-update.timer || true
+fi
+exit 0

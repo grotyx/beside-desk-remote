@@ -1,0 +1,48 @@
+[package]
+name = "rc-transfer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# OS clipboard backend (arboard). Only the composition root (apps/rc) enables it.
+os = ["dep:arboard"]
+
+[dependencies]
+rc-core.workspace = true
+rc-proto.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time", "io-util", "fs", "macros"] }
+blake3 = "1.8.7" # same version as iroh's
+getrandom = "0.4.3"
+icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] } # already in Cargo.lock via idna/url
+tracing.workspace = true
+# same as eframe's clipboard; image-data is already on through egui-winit (no new crates)
+arboard = { version = "3.7.0", default-features = false, features = ["image-data"], optional = true }
+png = "0.18.1" # already in the tree via image (arboard/eframe)
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", features = ["fs"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSString", "NSURL", "NSValue"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Storage_FileSystem",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+] }
+
+[dev-dependencies]
+rc-testkit.workspace = true
+tempfile = "3.27.0"
+tokio = { workspace = true, features = ["rt", "sync", "time", "io-util", "fs", "macros", "rt-multi-thread"] }

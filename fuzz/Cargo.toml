@@ -1,0 +1,109 @@
+[package]
+name = "rc-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+rc-audio = { path = "../crates/rc-audio" }
+rc-core = { path = "../crates/rc-core" }
+rc-proto = { path = "../crates/rc-proto" }
+# B8-FUZZ: the other peer-facing parsers and both session ends
+rc-auth = { path = "../crates/rc-auth" }
+rc-host = { path = "../crates/rc-host" }
+rc-viewer = { path = "../crates/rc-viewer" }
+rc-platform = { path = "../crates/rc-platform" }
+rc-tailnet = { path = "../crates/rc-tailnet" }
+rc-testkit = { path = "../crates/rc-testkit" }
+rc-transfer = { path = "../crates/rc-transfer" }
+rc-directory = { path = "../apps/rc-directory" }
+async-trait = "0.1.92"
+serde_json = "1.0.154"
+zeroize = "1.9.1"
+tokio = { version = "1", features = ["rt", "io-util", "time", "test-util", "macros"] }
+
+# own workspace: the root workspace excludes fuzz/
+[workspace]
+
+[[bin]]
+name = "read_frame"
+path = "fuzz_targets/read_frame.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "video_header"
+path = "fuzz_targets/video_header.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "probe_request"
+path = "fuzz_targets/probe_request.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "input_to_core"
+path = "fuzz_targets/input_to_core.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "control_msgs"
+path = "fuzz_targets/control_msgs.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "text"
+path = "fuzz_targets/text.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "auth"
+path = "fuzz_targets/auth.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "ipc"
+path = "fuzz_targets/ipc.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "tailnet"
+path = "fuzz_targets/tailnet.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "directory"
+path = "fuzz_targets/directory.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "host_session"
+path = "fuzz_targets/host_session.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "viewer_session"
+path = "fuzz_targets/viewer_session.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "opus_decoder"
+path = "fuzz_targets/opus_decoder.rs"
+test = false
+doc = false
