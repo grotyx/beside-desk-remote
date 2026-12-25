@@ -335,7 +335,7 @@ Both apps need to support sound sharing. The Windows sign-in screen service does
 - Power and sleep keys stay local.
 - BesideDesk releases held keys if the viewer loses focus or the session ends.
 
-If the network drops or the host restarts, an approved session tries to reconnect for up to 10 minutes.
+If the network drops or the host restarts, an approved session tries to reconnect for up to 10 minutes. Reconnecting may need a new one-time password or approval.
 Select **Reconnect now** to try immediately or **Cancel** to stop waiting. If the host ends the session, the viewer stops.
 
 ### Korean text input
@@ -362,7 +362,7 @@ To copy and paste files or folders, follow these rules.
 - Copy in File Explorer, Finder, or GNOME Files with `Ctrl+C` or `Cmd+C`. Paste into a folder on the other computer with `Ctrl+V` or `Cmd+V`.
 - The clipboard switch must be on for that direction. You need both clipboard and file permission. To send from the viewer to the host, enable **Send clipboard** and have permission to send files.
 - BesideDesk transfers the files to a private temporary `clip/` folder and verifies them before changing the receiver's clipboard. Pasting early uses the previous contents. After the files are ready, you can paste multiple times or after disconnecting. This leaves `Downloads/BesideDesk` alone.
-- Empty folders are preserved. Symbolic links and special files are skipped.
+- Empty folders are preserved. If the copy contains a symbolic link or special file, nothing is sent.
 - Each copy supports 1,024 top-level items, 1,000,000 total files and folders, 32 levels of folders, and up to 4 GiB. The receiving clipboard's temporary storage limit is 8 GiB. Storage includes per-item overhead. Transfers can fail if disk space or filesystem capacity runs out. With a peer on 0.1.17 or earlier, the limits are 128 top-level items, 4,096 total items, and 1 GiB. If a copy exceeds its limits, nothing is sent and BesideDesk shows a message. Use **Files** or the sharing banner for larger transfers.
 - BesideDesk keeps the latest clipboard batch until its replacement is ready. It keeps the old batch for another 30 minutes for pastes in progress. It keeps items dropped on the remote screen for at least 30 minutes after putting them on the clipboard. These files count toward the storage limit. At startup, BesideDesk cleans up temporary folders older than 24 hours.
 
@@ -554,7 +554,7 @@ Opening a port leaves the normal password and approval requirements in force.
 
 These options are for servers you run. They are off by default.
 
-- **Use relay server** allows relay connections when a direct connection fails. Screen data and input stay encrypted. The route reads **Via app relay server**.
+- **Use relay server** allows connections through the relay servers you set. Connections by ID start on the relay and switch to a direct path when one is available. Screen data and input stay encrypted. The route reads **Via app relay server**.
 - Set **ID server URL** and enable the relay with its URLs to get a nine-digit **My ID** and connect through the **ID** tab. If you leave the ID server URL empty, connect by address or connection code.
 
 ---
