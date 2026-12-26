@@ -192,7 +192,7 @@ Ask the person at the other computer for the following details from their **Home
 
 ### Choose a connection method
 
-On **Home**, find **Connect to another computer** and choose a **Connect by** tab. With Tailscale running, the **Tailscale** tab normally opens first. Otherwise **IP / LAN** opens. Configuring an ID server can select **ID**. A tab you select stays selected.
+On **Home**, find **Connect to another computer** and choose a **Connect by** tab. If you have set an ID server, the **ID** tab opens first. If not, **Tailscale** opens first while Tailscale is running, and **IP / LAN** otherwise. A tab you select stays selected.
 
 | Tab | What to enter | Example |
 |:--|:--|:--|

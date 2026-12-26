@@ -31,7 +31,7 @@ use egui_winit::winit::{
     dpi::LogicalSize,
     event::{ElementState, MouseScrollDelta, StartCause, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    keyboard::{KeyCode, PhysicalKey},
+    keyboard::{Key, KeyCode, KeyLocation, NamedKey, PhysicalKey},
     window::{Fullscreen, Theme as WinTheme, Window, WindowId},
 };
 use rc_core::{
@@ -42,6 +42,27 @@ use tokio::sync::{mpsc, watch};
 
 use geometry::Zoom;
 use ui::{Action, Chrome, Model};
+
+fn local_ime_key(
+    usage: Option<u16>,
+    logical_key: &Key,
+    location: KeyLocation,
+    down: bool,
+    keys: &shortcut_map::ShortcutMap,
+) -> bool {
+    if !down && usage.is_some_and(|usage| keys.is_down(usage)) {
+        return false;
+    }
+    // Hangul/Hanja (Kana/Eisu) switch this computer's IME, which composes and sends
+    // the text; sent too, they would flip the host's IME out of step with this one
+    ime::switches_ime(logical_key)
+        || usage.is_some_and(keymap::switches_ime)
+        // The Windows Korean 101-key layout has Hangul/Hanja in place of right Alt/Ctrl, and its IME
+        // reports their press as Process. Only the real modifiers have the location Right.
+        || (matches!(usage, Some(0xe4 | 0xe6))
+            && location == KeyLocation::Standard
+            && matches!(logical_key, Key::Named(NamedKey::Process)))
+}
 
 enum UserEvent {
     Wake,
@@ -1567,33 +1588,30 @@ impl App {
                 is_synthetic,
                 ..
             } => {
-                if ime::switches_ime(&event.logical_key) {
+                let usage = match event.physical_key {
+                    PhysicalKey::Code(code) => keymap::hid_usage(code),
+                    PhysicalKey::Unidentified(_) => None,
+                };
+                let down = event.state == ElementState::Pressed;
+                if local_ime_key(usage, &event.logical_key, event.location, down, &self.keys) {
                     return true;
                 }
-                let PhysicalKey::Code(code) = event.physical_key else {
-                    return false;
-                };
-                let Some(usage) = keymap::hid_usage(code) else {
+                let Some(usage) = usage else {
                     return false;
                 };
                 // F11 belongs to the viewer unless it is part of a translated chord.
-                if code == KeyCode::F11
+                if event.physical_key == PhysicalKey::Code(KeyCode::F11)
                     && !self.keys.is_down(usage)
                     && !self.keys.translating_modifier()
                 {
-                    if event.state == ElementState::Pressed && !event.repeat {
+                    if down && !event.repeat {
                         self.toggle_fullscreen();
                     }
                     return true;
                 }
-                // Hangul/Hanja (Kana/Eisu) switch this computer's IME, which composes and sends
-                // the text; sent too, they would flip the host's IME out of step with this one
-                if keymap::switches_ime(usage) {
-                    return true;
-                }
                 self.forward_key(
                     usage,
-                    event.state == ElementState::Pressed,
+                    down,
                     event.repeat,
                     *is_synthetic,
                     &event.logical_key,
@@ -1630,7 +1648,7 @@ impl App {
         down: bool,
         repeat: bool,
         synthetic: bool,
-        logical_key: &egui_winit::winit::keyboard::Key,
+        logical_key: &Key,
         #[cfg(target_os = "macos")] captured: Option<shortcuts::CapturedModifiers>,
     ) -> bool {
         let control = self.control();
@@ -1659,10 +1677,7 @@ impl App {
             return true;
         }
         // composing keys stay with the local IME (only its commit is sent)
-        if !matches!(
-            *logical_key,
-            egui_winit::winit::keyboard::Key::Named(egui_winit::winit::keyboard::NamedKey::Process)
-        ) {
+        if !matches!(logical_key, Key::Named(NamedKey::Process)) {
             self.ime.observed_press(usage);
         }
         let shortcut = self.keys.shortcut_held();
@@ -1897,6 +1912,75 @@ impl ApplicationHandler<UserEvent> for App {
             Some(t) => ControlFlow::WaitUntil(t),
             None => ControlFlow::Wait,
         });
+    }
+}
+
+#[cfg(test)]
+mod keyboard_tests {
+    use super::*;
+    use KeyLocation::{Right, Standard};
+    use NamedKey::*;
+
+    fn edges(
+        code: KeyCode,
+        location: KeyLocation,
+        press: NamedKey,
+        release: NamedKey,
+    ) -> Vec<InputEvent> {
+        let usage = keymap::hid_usage(code).unwrap();
+        let mut keys = shortcut_map::ShortcutMap::default();
+        let mut edges = Vec::new();
+        for (down, logical_key) in [(true, press), (false, release)] {
+            if !local_ime_key(Some(usage), &Key::Named(logical_key), location, down, &keys) {
+                edges.extend(keys.key(usage, down, None));
+            }
+        }
+        edges
+    }
+
+    fn tap(usage: u16) -> [InputEvent; 2] {
+        [
+            InputEvent::Key { usage, down: true },
+            InputEvent::Key { usage, down: false },
+        ]
+    }
+
+    #[test]
+    fn windows_hangul_on_right_alt_stays_local() {
+        assert!(edges(KeyCode::AltRight, Standard, Process, HangulMode).is_empty());
+    }
+
+    #[test]
+    fn windows_hanja_on_right_ctrl_stays_local() {
+        assert!(edges(KeyCode::ControlRight, Standard, Process, HanjaMode).is_empty());
+    }
+
+    #[test]
+    fn real_modifiers_are_forwarded() {
+        assert_eq!(edges(KeyCode::AltRight, Right, Alt, Alt), tap(0xe6));
+        assert_eq!(
+            edges(KeyCode::AltRight, Right, AltGraph, AltGraph),
+            tap(0xe6)
+        );
+        assert_eq!(
+            edges(KeyCode::ControlRight, Right, Control, Control),
+            tap(0xe4)
+        );
+        assert_eq!(edges(KeyCode::ShiftRight, Right, Process, Shift), tap(0xe5));
+        // another IME (Japanese, Chinese) taking the press of a real modifier
+        assert_eq!(edges(KeyCode::AltRight, Right, Process, Alt), tap(0xe6));
+        assert_eq!(
+            edges(KeyCode::ControlRight, Right, Process, Control),
+            tap(0xe4)
+        );
+    }
+
+    #[test]
+    fn switching_logical_key_cannot_hide_a_tracked_release() {
+        assert_eq!(
+            edges(KeyCode::Enter, Standard, Enter, HangulMode),
+            tap(0x28)
+        );
     }
 }
 
