@@ -3,8 +3,9 @@
 use bytes::Bytes;
 use rc_core::{
     CaptureEvent, CaptureOpts, Codec, ConnStats, Connection, DeviceId, DisplayInfo, EncodedPacket,
-    EncoderConfig, EncoderFactory, Frame, InputEvent, MediaBackend, MediaError, NetError, PeerInfo,
-    PixelFormat, QuicSend, RecvStream, ScreenCapturer, SendStream, VideoEncoder, VideoStart,
+    EncoderConfig, EncoderFactory, Frame, InputEvent, MediaBackend, MediaError, NetError, PathKind,
+    PeerInfo, PixelFormat, QuicSend, RecvStream, ScreenCapturer, SendStream, VideoEncoder,
+    VideoStart,
 };
 use rc_host::{LocalMedia, VideoSender};
 use rc_proto::{StreamKind, VIDEO_HEADER_LEN, VideoFeedback, VideoHeader, parse_preface};
@@ -135,6 +136,12 @@ fn start(bitrate_bps: u32, fps: u32) -> VideoStart {
 struct Gauge {
     cur: AtomicUsize,
     max: AtomicUsize,
+    delivery_waits: AtomicUsize,
+    resets: AtomicUsize,
+    ack_delay: Option<Duration>,
+    rtt: Duration,
+    migrated_rtt: Mutex<Option<Duration>>,
+    same_kind: bool,
 }
 struct CountConn(Arc<dyn Connection>, Arc<Gauge>);
 struct CountSend(SendStream, Arc<Gauge>);
@@ -153,12 +160,21 @@ impl AsyncWrite for CountSend {
         Pin::new(&mut *self.0).poll_shutdown(cx)
     }
 }
+#[async_trait::async_trait]
 impl QuicSend for CountSend {
     fn reset(&mut self, code: u32) {
+        self.1.resets.fetch_add(1, Ordering::SeqCst);
         self.0.reset(code);
     }
     fn set_priority(&mut self, p: i32) {
         self.0.set_priority(p);
+    }
+    async fn wait_delivery(&mut self) -> io::Result<()> {
+        if let Some(delay) = self.1.ack_delay {
+            self.1.delivery_waits.fetch_add(1, Ordering::SeqCst);
+            tokio::time::sleep(delay).await;
+        }
+        self.0.wait_delivery().await
     }
 }
 impl Drop for CountSend {
@@ -193,7 +209,24 @@ impl Connection for CountConn {
         self.0.accept_uni().await
     }
     fn stats(&self) -> ConnStats {
-        self.0.stats()
+        let mut stats = self.0.stats();
+        if let Some(rtt) = *lock(&self.1.migrated_rtt) {
+            stats.path = if self.1.same_kind {
+                PathKind::Direct
+            } else {
+                PathKind::Relay
+            };
+            stats.rtt = rtt;
+        } else if self.1.ack_delay.is_some() {
+            stats.path = PathKind::Direct;
+            stats.rtt = self.1.rtt;
+        }
+        stats
+    }
+    fn selected_direct_path(&self) -> Option<(Option<std::net::IpAddr>, std::net::SocketAddr)> {
+        let migrated = self.1.same_kind && lock(&self.1.migrated_rtt).is_some();
+        let port = if migrated { 2 } else { 1 };
+        Some((None, ([192, 0, 2, 1], port).into()))
     }
     fn close(&self, code: u32, reason: &[u8]) {
         self.0.close(code, reason)
@@ -498,15 +531,310 @@ fn gated_service() -> (
     tokio::sync::mpsc::UnboundedReceiver<rc_core::VideoCtl>,
     VideoSender,
 ) {
+    let (host, _) = mem_pair(device(1), device(2), NetProfile::default());
+    gated_video(host, 30)
+}
+
+fn gated_video(
+    host: Arc<dyn Connection>,
+    fps: u32,
+) -> (
+    Arc<GatedServiceMedia>,
+    tokio::sync::mpsc::UnboundedReceiver<rc_core::VideoCtl>,
+    VideoSender,
+) {
     let (controls, ctl) = tokio::sync::mpsc::unbounded_channel();
     let media = Arc::new(GatedServiceMedia {
         ready: tokio::sync::Notify::new(),
         packets: Mutex::new(None),
         controls,
     });
-    let (host, _) = mem_pair(device(1), device(2), NetProfile::default());
-    let video = VideoSender::spawn_for(host, media.clone(), start(4_000_000, 30), true);
+    let video = VideoSender::spawn_for(host, media.clone(), start(4_000_000, fps), true);
     (media, ctl, video)
+}
+
+fn packet(display: u8, keyframe: bool) -> EncodedPacket {
+    EncodedPacket {
+        codec: Codec::Vp9,
+        display,
+        keyframe,
+        config_epoch: 0,
+        seq: 0,
+        capture_ts_us: 0,
+        width: 2,
+        height: 2,
+        data: Bytes::from_static(b"frame"),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn delivery_credit_admits_recovery_and_display_switch_and_bounds_eof() {
+    use rc_core::VideoCtl;
+    let (host, viewer) = mem_pair(device(1), device(2), NetProfile::default());
+    let gauge = Arc::new(Gauge {
+        rtt: Duration::from_millis(110),
+        ack_delay: Some(Duration::from_secs(30)),
+        ..Gauge::default()
+    });
+    let (media, mut ctl, video) = gated_video(Arc::new(CountConn(host, gauge.clone())), 30);
+    let next = async || {
+        let stream = tokio::time::timeout(Duration::from_millis(100), viewer.accept_uni())
+            .await
+            .unwrap()
+            .unwrap();
+        read_stream(stream).await.unwrap().h
+    };
+    media.ready.notify_one();
+    tokio::task::yield_now().await;
+    let packets = lock(&media.packets).clone().unwrap();
+    for n in 0..5 {
+        packets.send(packet(0, n == 0)).await.unwrap();
+        assert_eq!(next().await.seq, n + 1);
+    }
+    packets.send(packet(0, false)).await.unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(40), viewer.accept_uni())
+            .await
+            .is_err()
+    );
+    assert_eq!(gauge.delivery_waits.load(Ordering::SeqCst), 5);
+
+    video.on_feedback(
+        &VideoFeedback {
+            dropped: 1,
+            ..Default::default()
+        },
+        gauge.rtt,
+    );
+    video.force_keyframe();
+    assert!(matches!(
+        ctl.recv().await,
+        Some(VideoCtl::SetRate {
+            bitrate_bps: 3_000_000,
+            ..
+        })
+    ));
+    assert!(matches!(ctl.recv().await, Some(VideoCtl::ForceKeyframe)));
+    packets.send(packet(0, true)).await.unwrap();
+    assert_eq!(next().await.flags, rc_proto::video_flags::KEY);
+
+    video.select_display(1);
+    media.ready.notify_one();
+    assert!(matches!(ctl.recv().await, Some(VideoCtl::ForceKeyframe)));
+    let packets = lock(&media.packets).take().unwrap();
+    for n in 0..4 {
+        packets.send(packet(1, n == 0)).await.unwrap();
+        let got = next().await;
+        assert_eq!(got.display, 1);
+        assert_eq!(
+            got.flags,
+            if n == 0 {
+                rc_proto::video_flags::KEY
+            } else {
+                0
+            }
+        );
+    }
+    drop(packets);
+    assert!(matches!(
+        tokio::time::timeout(Duration::from_millis(151), ctl.recv())
+            .await
+            .unwrap(),
+        Some(VideoCtl::Stop),
+    ));
+    video.stop().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn withheld_acks_expire_regular_and_recovery_credit() {
+    use rc_core::VideoCtl;
+    use tokio::time::{sleep, timeout};
+
+    let (host, peer) = mem_pair(device(1), device(2), NetProfile::default());
+    let gauge = Arc::new(Gauge {
+        rtt: Duration::from_millis(110),
+        ack_delay: Some(Duration::MAX),
+        ..Gauge::default()
+    });
+    let (media, mut ctl, video) = gated_video(Arc::new(CountConn(host, gauge.clone())), 30);
+    let next = async || {
+        let stream = timeout(Duration::from_millis(100), peer.accept_uni())
+            .await
+            .unwrap()
+            .unwrap();
+        read_stream(stream).await.unwrap().h
+    };
+    media.ready.notify_one();
+    tokio::task::yield_now().await;
+    let packets = lock(&media.packets).take().unwrap();
+
+    packets.send(packet(0, true)).await.unwrap();
+    assert_eq!(next().await.seq, 1);
+    for group in 0..3 {
+        for n in 2..=5 {
+            packets.send(packet(0, false)).await.unwrap();
+            assert_eq!(next().await.seq, group * 6 + n);
+            sleep(Duration::from_millis(15)).await;
+        }
+        video.force_keyframe();
+        assert!(matches!(ctl.recv().await, Some(VideoCtl::ForceKeyframe)));
+        packets.send(packet(0, true)).await.unwrap();
+        assert_eq!(next().await.seq, (group + 1) * 6);
+        assert_eq!(gauge.cur.load(Ordering::SeqCst), 6);
+
+        // The first group queues a second request while its recovery credit is occupied.
+        // In later groups the pump itself must force exactly one key on expiry.
+        if group == 0 {
+            video.force_keyframe();
+            assert!(matches!(ctl.recv().await, Some(VideoCtl::ForceKeyframe)));
+            packets.send(packet(0, true)).await.unwrap();
+        }
+        assert!(
+            timeout(Duration::from_secs(3), peer.accept_uni())
+                .await
+                .is_err()
+        );
+        if group != 0 {
+            assert!(matches!(
+                timeout(Duration::from_millis(1200), ctl.recv())
+                    .await
+                    .unwrap(),
+                Some(VideoCtl::ForceKeyframe)
+            ));
+            packets.send(packet(0, true)).await.unwrap();
+        }
+
+        let stream = timeout(Duration::from_millis(1200), peer.accept_uni())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            read_stream(stream).await.unwrap().h.seq,
+            (group + 1) * 6 + 1
+        );
+        sleep(Duration::from_millis(100)).await;
+        assert_eq!(
+            gauge.resets.load(Ordering::SeqCst),
+            (group as usize + 1) * 6
+        );
+        assert_eq!(gauge.cur.load(Ordering::SeqCst), 1);
+        assert!(ctl.try_recv().is_err());
+    }
+    assert_eq!(gauge.max.load(Ordering::SeqCst), 6);
+    video.stop().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn fast_capture_eof_drains_queued_tail() {
+    let (host, peer) = mem_pair(
+        device(1),
+        device(2),
+        NetProfile {
+            stream_window: Some(64),
+            ..NetProfile::default()
+        },
+    );
+    let (media, _ctl, video) = gated_video(host, 30);
+    media.ready.notify_one();
+    tokio::task::yield_now().await;
+    let packets = lock(&media.packets).take().unwrap();
+    let mut inflight = Vec::new();
+    for n in 0..4 {
+        let mut p = packet(0, n == 0);
+        p.data = Bytes::from_static(&[0; 128]);
+        packets.send(p).await.unwrap();
+        if n < 2 {
+            inflight.push(peer.accept_uni().await.unwrap());
+        }
+    }
+    drop(packets);
+    for n in 0..4 {
+        let stream = if inflight.is_empty() {
+            tokio::time::timeout(Duration::from_millis(100), peer.accept_uni())
+                .await
+                .unwrap()
+                .unwrap()
+        } else {
+            inflight.remove(0)
+        };
+        assert_eq!(read_stream(stream).await.unwrap().h.seq, n + 1);
+    }
+    video.stop().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn path_change_restarts_credit_rtt_history() {
+    for same_kind in [false, true] {
+        credit_after_path_change(same_kind).await;
+    }
+}
+
+async fn credit_after_path_change(same_kind: bool) {
+    let (host, peer) = mem_pair(device(1), device(2), NetProfile::default());
+    let gauge = Arc::new(Gauge {
+        rtt: Duration::from_millis(110),
+        same_kind,
+        ack_delay: Some(Duration::MAX),
+        ..Gauge::default()
+    });
+    let (media, _ctl, video) = gated_video(Arc::new(CountConn(host, gauge.clone())), 30);
+    media.ready.notify_one();
+    tokio::task::yield_now().await;
+    let packets = lock(&media.packets).take().unwrap();
+    packets.send(packet(0, true)).await.unwrap();
+    let next = async || {
+        let stream = tokio::time::timeout(Duration::from_millis(100), peer.accept_uni())
+            .await
+            .unwrap()
+            .unwrap();
+        read_stream(stream).await.unwrap().h
+    };
+    assert_eq!(next().await.seq, 1);
+    *lock(&gauge.migrated_rtt) = Some(Duration::from_millis(350));
+    for n in 2..=13 {
+        packets.send(packet(0, false)).await.unwrap();
+        assert_eq!(next().await.seq, n);
+    }
+    assert_eq!(gauge.max.load(Ordering::SeqCst), 13);
+    video.stop().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn healthy_long_delivery_credit_preserves_start_rate_and_fps() {
+    for (rtt_ms, fps) in [(250, 60), (350, 30), (450, 30)] {
+        let (host, peer) = mem_pair(device(1), device(2), NetProfile::default());
+        let rtt = Duration::from_millis(rtt_ms);
+        let gauge = Arc::new(Gauge {
+            rtt,
+            ack_delay: Some(rtt + Duration::from_millis(25)),
+            ..Gauge::default()
+        });
+        let (media, mut ctl, video) = gated_video(Arc::new(CountConn(host, gauge.clone())), fps);
+        let frames = viewer(peer);
+        media.ready.notify_one();
+        tokio::task::yield_now().await;
+        let packets = lock(&media.packets).clone().unwrap();
+        for n in 0..fps * 3 {
+            packets.try_send(packet(0, n == 0)).unwrap();
+            tokio::time::sleep(Duration::from_secs(1) / fps).await;
+            if n % (fps / 4) == 0 {
+                video.on_feedback(&VideoFeedback::default(), rtt);
+            }
+        }
+        video.stop().await;
+        assert!(gauge.delivery_waits.load(Ordering::SeqCst) > fps as usize * 2);
+        assert_eq!(delivered(&frames).len(), fps as usize * 3);
+        while let Ok(command) = ctl.try_recv() {
+            if let rc_core::VideoCtl::SetRate {
+                bitrate_bps,
+                fps: requested,
+            } = command
+            {
+                assert!(bitrate_bps >= 4_000_000, "{rtt_ms} ms: {bitrate_bps}");
+                assert_eq!(requested, fps);
+            }
+        }
+    }
 }
 
 #[tokio::test(start_paused = true)]

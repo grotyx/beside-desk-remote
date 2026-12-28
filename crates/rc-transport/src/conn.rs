@@ -75,8 +75,8 @@ fn conn_err(e: ConnectionError) -> NetError {
     }
 }
 
-fn wrap(s: ie::SendStream, r: ie::RecvStream) -> (SendStream, RecvStream) {
-    (Box::new(IrohSend(s)), Box::new(IrohRecv(r)))
+fn wrap(s: ie::SendStream, r: ie::RecvStream, conn: &ie::Connection) -> (SendStream, RecvStream) {
+    (Box::new(IrohSend::new(s, conn)), Box::new(IrohRecv(r)))
 }
 
 #[async_trait::async_trait]
@@ -100,15 +100,16 @@ impl Connection for IrohConn {
     }
     async fn open_bi(&self) -> Result<(SendStream, RecvStream), NetError> {
         let (s, r) = self.conn.open_bi().await.map_err(conn_err)?;
-        Ok(wrap(s, r))
+        Ok(wrap(s, r, &self.conn))
     }
     async fn accept_bi(&self) -> Result<(SendStream, RecvStream), NetError> {
         let (s, r) = self.conn.accept_bi().await.map_err(conn_err)?;
-        Ok(wrap(s, r))
+        Ok(wrap(s, r, &self.conn))
     }
     async fn open_uni(&self) -> Result<SendStream, NetError> {
-        Ok(Box::new(IrohSend(
+        Ok(Box::new(IrohSend::new(
             self.conn.open_uni().await.map_err(conn_err)?,
+            &self.conn,
         )))
     }
     async fn accept_uni(&self) -> Result<RecvStream, NetError> {
@@ -167,16 +168,53 @@ impl Connection for IrohConn {
     }
 }
 
-struct IrohSend(ie::SendStream);
+struct IrohSend {
+    stream: ie::SendStream,
+    conn: ie::Connection,
+    fin: bool,
+}
+
+impl IrohSend {
+    fn new(stream: ie::SendStream, conn: &ie::Connection) -> Self {
+        Self {
+            stream,
+            conn: conn.clone(),
+            fin: false,
+        }
+    }
+}
 struct IrohRecv(ie::RecvStream);
 
 // ClosedStream errors below are ignored: the stream is already gone, which is what the caller wanted.
+#[async_trait::async_trait]
 impl QuicSend for IrohSend {
     fn reset(&mut self, code: u32) {
-        let _ = self.0.reset(VarInt::from_u32(code));
+        self.fin = false;
+        let _ = self.stream.reset(VarInt::from_u32(code));
     }
     fn set_priority(&mut self, priority: i32) {
-        let _ = self.0.set_priority(priority);
+        let _ = self.stream.set_priority(priority);
+    }
+    async fn wait_delivery(&mut self) -> io::Result<()> {
+        if !self.fin {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        loop {
+            if let Some(error) = self.conn.close_reason() {
+                return Err(io::Error::other(error));
+            }
+            // noq 1.4 registers stopped() even after a terminal event and has no
+            // unregister API. Probe with finish(): a repeated FIN fails, but
+            // noq maps FinishError::Stopped to success. A missing finished
+            // stream has been ACKed because the caller has not reset it.
+            if self.stream.finish().is_ok() {
+                return Err(io::ErrorKind::ConnectionReset.into());
+            }
+            if self.stream.priority().is_err() {
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
     }
 }
 impl QuicRecv for IrohRecv {
@@ -191,13 +229,15 @@ impl AsyncWrite for IrohSend {
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
-        AsyncWrite::poll_write(Pin::new(&mut self.0), cx, buf)
+        AsyncWrite::poll_write(Pin::new(&mut self.stream), cx, buf)
     }
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        AsyncWrite::poll_flush(Pin::new(&mut self.0), cx)
+        AsyncWrite::poll_flush(Pin::new(&mut self.stream), cx)
     }
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        AsyncWrite::poll_shutdown(Pin::new(&mut self.0), cx)
+        let result = AsyncWrite::poll_shutdown(Pin::new(&mut self.stream), cx);
+        self.fin |= matches!(result, Poll::Ready(Ok(())));
+        result
     }
 }
 impl AsyncRead for IrohRecv {

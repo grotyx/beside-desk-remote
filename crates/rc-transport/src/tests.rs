@@ -35,6 +35,101 @@ fn ekm(c: &Arc<dyn Connection>, ctx: &[u8]) -> [u8; 32] {
     out
 }
 
+#[tokio::test]
+async fn delivery_ack_stop_reset_and_close() {
+    let srv = Endpoint::bind(cfg("127.0.0.1")).await.unwrap();
+    let cli = Endpoint::bind(cfg("127.0.0.1")).await.unwrap();
+    let (send, receive) = pair(&cli, &srv).await;
+    let bound = Duration::from_secs(2);
+
+    let mut stream = send.open_uni().await.unwrap();
+    stream.write_all(b"frame").await.unwrap();
+    stream.shutdown().await.unwrap();
+    let mut delivery = stream.wait_delivery();
+    // The current-thread driver cannot send the FIN until this task yields.
+    assert!(
+        std::future::poll_fn(|cx| std::task::Poll::Ready(delivery.as_mut().poll(cx)))
+            .await
+            .is_pending()
+    );
+    let mut received = receive.accept_uni().await.unwrap();
+    let mut payload = Vec::new();
+    received.read_to_end(&mut payload).await.unwrap();
+    assert_eq!(payload, b"frame");
+    tokio::time::timeout(bound, delivery)
+        .await
+        .unwrap()
+        .unwrap();
+    stream.wait_delivery().await.unwrap();
+
+    let mut stream = send.open_uni().await.unwrap();
+    stream.write_all(b"head").await.unwrap();
+    let mut peer = receive.accept_uni().await.unwrap();
+    peer.read_exact(&mut [0; 4]).await.unwrap();
+    stream.write_all(&vec![0; 512 * 1024]).await.unwrap();
+    stream.shutdown().await.unwrap();
+    peer.stop(1);
+    // The peer can ACK all buffered bytes before STOP reaches the sender.
+    if let Err(error) = tokio::time::timeout(bound, stream.wait_delivery())
+        .await
+        .unwrap()
+    {
+        assert_eq!(error.kind(), std::io::ErrorKind::ConnectionReset);
+    }
+    drop(stream);
+
+    let mut stream = send.open_uni().await.unwrap();
+    stream.write_all(b"head").await.unwrap();
+    let mut peer = receive.accept_uni().await.unwrap();
+    peer.read_exact(&mut [0; 4]).await.unwrap();
+    peer.stop(2);
+    // Observe STOP via a write before queuing FIN.
+    tokio::time::timeout(bound, async {
+        while stream.write_all(b"x").await.is_ok() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    stream.shutdown().await.unwrap();
+    assert_eq!(
+        stream.wait_delivery().await.unwrap_err().kind(),
+        std::io::ErrorKind::ConnectionReset,
+    );
+    drop(stream);
+
+    // More resets than the negotiated stream limit exercise credit recycling.
+    for _ in 0..40 {
+        let mut reset = tokio::time::timeout(bound, send.open_uni())
+            .await
+            .unwrap()
+            .unwrap();
+        reset.flush().await.unwrap();
+        reset.write_all(b"abandoned").await.unwrap();
+        reset.shutdown().await.unwrap();
+        reset.reset(3);
+        assert_eq!(
+            reset.wait_delivery().await.unwrap_err().kind(),
+            std::io::ErrorKind::InvalidInput,
+        );
+        let mut peer = tokio::time::timeout(bound, receive.accept_uni())
+            .await
+            .unwrap()
+            .unwrap();
+        peer.read_to_end(&mut Vec::new()).await.unwrap_err();
+    }
+
+    let mut stream = send.open_uni().await.unwrap();
+    stream.write_all(b"undelivered").await.unwrap();
+    stream.shutdown().await.unwrap();
+    send.close(4, b"closed");
+    tokio::time::timeout(bound, stream.wait_delivery())
+        .await
+        .unwrap()
+        .unwrap_err();
+    tokio::join!(cli.close(), srv.close());
+}
+
 async fn loopback(ip: &str) {
     let c = cfg(ip);
     let id = device_id_for(&c.secret_key);
@@ -92,6 +187,10 @@ async fn loopback(ip: &str) {
         .await
         .unwrap();
     assert_eq!(got, b"uni");
+    tokio::time::timeout(Duration::from_secs(2), u.wait_delivery())
+        .await
+        .unwrap()
+        .unwrap();
 
     assert!(
         s.max_datagram_size()

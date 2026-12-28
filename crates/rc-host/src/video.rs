@@ -1,7 +1,9 @@
 //! VideoSender: frame stream, deadline reset, keyframe (plan §2.3, §4.2). Owner: H2, called by H1 (their only contact point).
 
 use crate::rate::Aimd;
-use rc_core::{Connection, DisplayId, EncodedPacket, MediaBackend, VideoCtl, VideoStart};
+use rc_core::{
+    Connection, DisplayId, EncodedPacket, MediaBackend, PathKind, SendStream, VideoCtl, VideoStart,
+};
 use rc_proto::{
     StreamKind, VIDEO_HEADER_LEN, VideoHeader, limits, preface, reset_code, video_flags,
 };
@@ -203,6 +205,27 @@ type PumpIo = (
     Arc<VideoCounters>,
 );
 
+const ACK_TRACKING_MIN_RTT: Duration = Duration::from_millis(30);
+const LONG_PATH_RTT: Duration = Duration::from_millis(225);
+/// Longer than the viewer reads a frame (2 s) plus the trip; healthy frames on lossy links need up to 2.6 s.
+const ACK_TIMEOUT: Duration = Duration::from_secs(4);
+
+fn credit_rtt(rtt: Duration, long_path: bool) -> Duration {
+    rtt.min(Duration::from_millis(if long_path { 450 } else { 250 }))
+}
+
+fn unacked_limit(rtt: Duration, fps: u32, long_path: bool) -> usize {
+    // Pipeline a round trip of frames plus room for ACK and pacing variation.
+    let rtt = credit_rtt(rtt, long_path);
+    let ack_slack = if long_path {
+        Duration::from_millis(25)
+    } else {
+        Duration::ZERO
+    };
+    let frames = ((rtt + ack_slack).as_micros() * u128::from(fps)).div_ceil(1_000_000) as usize;
+    (frames + 1).max(limits::VIDEO_IN_FLIGHT)
+}
+
 async fn pump(
     conn: Arc<dyn Connection>,
     media: Arc<dyn MediaBackend>,
@@ -223,19 +246,104 @@ async fn pump(
     // Bumped on a gap: in-flight frames depend on the lost one, so they are reset too.
     let (cancel, _) = watch::channel(0u64);
     let mut inflight = JoinSet::new();
+    let mut awaiting_ack = JoinSet::new();
     let mut config = None; // (display, width, height) of the current epoch
     let mut need_key = true;
     let mut keyframe = 0;
+    let mut recovery_pending = false;
+    let mut recovery_in_flight = false;
+    let mut min_rtt = Duration::MAX;
+    let initial_stats = conn.stats();
+    let mut route = None;
+    let mut quic_losses = initial_stats.lost_packets;
+    let mut expiry_group = 0;
+    let mut first_delivery = None;
+    let mut last_quic_loss = None;
     loop {
-        // Not reading `rx` while 2 frames are in flight backs up into LocalMedia, which then drops before encode.
+        // Read before the stats, so a new path's RTT is never kept with the old route.
+        let address = conn.selected_direct_path();
+        let stats = conn.stats();
+        // The memory transport has no transport acknowledgments.
+        let track_delivery = stats.path != PathKind::Memory && stats.rtt > ACK_TRACKING_MIN_RTT;
+        let now = tokio::time::Instant::now();
+        if route != Some((stats.path, address)) {
+            route = Some((stats.path, address));
+            min_rtt = Duration::MAX;
+        }
+        if track_delivery {
+            min_rtt = min_rtt.min(stats.rtt);
+        }
+        if stats.lost_packets != quic_losses {
+            quic_losses = stats.lost_packets;
+            last_quic_loss = Some(now);
+        }
+        // Keep a standing network queue from inflating the video credit budget.
+        let long_path = min_rtt >= LONG_PATH_RTT;
+        let at_credit_limit = track_delivery
+            && inflight.len() + awaiting_ack.len()
+                >= unacked_limit(stats.rtt, start.fps, long_path);
+        let loss_window = credit_rtt(stats.rtt, long_path) * 2;
+        // Credit saturation is expected at startup and on long paths. Report
+        // delivery pressure only when capture backs up during QUIC loss recovery.
+        if at_credit_limit
+            && first_delivery.is_some_and(|t| now - t >= loss_window)
+            && !rx.is_empty()
+            && last_quic_loss.is_some_and(|t| now - t <= loss_window)
+        {
+            losses.fetch_max(1, Ordering::Relaxed);
+        }
+        let use_recovery_slot = at_credit_limit && recovery_pending && !recovery_in_flight;
+        let can_send =
+            inflight.len() < limits::VIDEO_IN_FLIGHT && (!at_credit_limit || use_recovery_slot);
         let ev = tokio::select! {
             r = ctl.changed() => Ev::Ctl(r.ok().map(|()| *ctl.borrow_and_update())),
             r = select.changed() => Ev::Select(r.is_ok()),
             Some(r) = inflight.join_next() => {
-                let (sent, request) = r.unwrap_or((Sent::Failed, None));
+                let (sent, request, stream, used_recovery) =
+                    r.unwrap_or((Sent::Failed, None, None::<(SendStream, u64)>, false));
+                if let Some((mut stream, seq)) = stream {
+                    awaiting_ack.spawn(async move {
+                        let (delivered, expired) = match tokio::time::timeout(ACK_TIMEOUT, stream.wait_delivery()).await {
+                            Ok(result) => (result.is_ok(), 0),
+                            Err(_) => {
+                                stream.reset(reset_code::VIDEO_DEADLINE);
+                                (false, seq)
+                            }
+                        };
+                        (delivered, used_recovery, expired)
+                    });
+                } else if used_recovery {
+                    recovery_in_flight = false;
+                }
                 Ev::Done(sent, request)
             }
-            p = rx.recv(), if !ended && inflight.len() < limits::VIDEO_IN_FLIGHT => Ev::Pkt(p),
+            Some(result) = awaiting_ack.join_next() => {
+                let (delivered, used_recovery, expired) = result.unwrap_or((false, false, 0));
+                if used_recovery {
+                    recovery_in_flight = false;
+                }
+                if delivered {
+                    first_delivery.get_or_insert(now);
+                } else {
+                    losses.fetch_add(1, Ordering::Relaxed);
+                    if expired > expiry_group {
+                        // One key covers all frames already sent, even if they expire later.
+                        expiry_group = crate::lock(&counters.0).0;
+                        if !need_key && (secure || !platform.borrow().secure_desktop) {
+                            need_key = true;
+                            if media.video_ctl(VideoCtl::ForceKeyframe).await.is_err() {
+                                break;
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+            p = rx.recv(), if !ended && can_send => Ev::Pkt(p),
+            // A closed capture with queued packets cannot wake recv while the
+            // credit gate is closed. Check for EOF without discarding ACK debt.
+            () = std::future::ready(()), if !ended && at_credit_limit && !use_recovery_slot && rx.is_closed() => Ev::Pkt(None),
+            () = tokio::time::sleep(limits::VIDEO_DEADLINE), if !ended && at_credit_limit => continue,
             () = std::future::ready(()), if ended && inflight.is_empty() => Ev::Pkt(None),
         };
         match ev {
@@ -257,6 +365,12 @@ async fn pump(
                 }
                 if c.keyframe != keyframe {
                     keyframe = c.keyframe;
+                    if track_delivery {
+                        // Let a requested keyframe use one extra slot to recover
+                        // while older frames drain. Drop queued dependent frames.
+                        recovery_pending = true;
+                        need_key = true;
+                    }
                     if media.video_ctl(VideoCtl::ForceKeyframe).await.is_err() {
                         break;
                     }
@@ -277,8 +391,10 @@ async fn pump(
                     (first.expect("uncommitted switch"), None)
                 };
                 cancel.send_modify(|g| *g += 1);
+                awaiting_ack.shutdown().await;
+                recovery_in_flight = false;
                 while let Some(result) = inflight.join_next().await {
-                    if let Ok((Sent::Ok, Some(id))) = result
+                    if let Ok((Sent::Ok, Some(id), _, _)) = result
                         && first == Some(id)
                     {
                         shown.store(start.display, Ordering::Relaxed);
@@ -306,6 +422,7 @@ async fn pump(
                     }
                 };
                 ended = false;
+                recovery_pending = track_delivery;
                 // each capture run has its own cursor channel: follow the new one
                 cursor.shutdown().await;
                 start_cursor(&mut cursor, &conn, &*media, secure).await;
@@ -378,15 +495,20 @@ async fn pump(
                     config = c;
                 }
                 need_key = false;
+                recovery_pending = false;
                 let request = first.filter(|_| p.keyframe);
-                let head = {
+                let (head, seq) = {
                     let mut counters = crate::lock(&counters.0);
                     counters.0 += 1;
                     counters.1 += u32::from(new_config);
-                    header(&p, counters.0, counters.1)
+                    (header(&p, counters.0, counters.1), counters.0)
                 };
+                recovery_in_flight |= use_recovery_slot;
                 let (conn, cancel) = (conn.clone(), cancel.subscribe());
-                inflight.spawn(async move { (send_frame(conn, head, p, cancel).await, request) });
+                inflight.spawn(async move {
+                    let (sent, stream) = send_frame(conn, head, p, cancel, track_delivery).await;
+                    (sent, request, stream.map(|s| (s, seq)), use_recovery_slot)
+                });
             }
         }
     }
@@ -432,15 +554,17 @@ async fn send_frame(
     head: [u8; 4 + VIDEO_HEADER_LEN],
     p: EncodedPacket,
     mut cancel: watch::Receiver<u64>,
-) -> Sent {
+    track_delivery: bool,
+) -> (Sent, Option<SendStream>) {
     let deadline = tokio::time::sleep(limits::VIDEO_DEADLINE);
     tokio::pin!(deadline);
     let mut s = tokio::select! {
-        s = conn.open_uni() => match s { Ok(s) => s, Err(_) => return Sent::Closed },
-        _ = &mut deadline => return Sent::Failed,
-        _ = cancel.changed() => return Sent::Cancelled,
+        s = conn.open_uni() => match s { Ok(s) => s, Err(_) => return (Sent::Closed, None) },
+        _ = &mut deadline => return (Sent::Failed, None),
+        _ = cancel.changed() => return (Sent::Cancelled, None),
     };
-    s.set_priority(0);
+    // Let a recovery frame finish ahead of queued dependent frames.
+    s.set_priority(i32::from(track_delivery && p.keyframe));
     let done = {
         let write = async {
             s.write_all(&head).await?;
@@ -454,14 +578,34 @@ async fn send_frame(
         }
     };
     match done {
-        Some(true) => Sent::Ok,
+        Some(true) => (Sent::Ok, track_delivery.then_some(s)),
         Some(false) => {
             s.reset(reset_code::VIDEO_DEADLINE);
-            Sent::Failed
+            (Sent::Failed, None)
         }
         None => {
             s.reset(reset_code::VIDEO_DEADLINE);
-            Sent::Cancelled
+            (Sent::Cancelled, None)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unacknowledged_video_budget_covers_rtt_and_caps_streams() {
+        assert_eq!(
+            unacked_limit(Duration::ZERO, 30, false),
+            limits::VIDEO_IN_FLIGHT
+        );
+        assert_eq!(unacked_limit(Duration::from_millis(110), 30, false), 5);
+        assert_eq!(unacked_limit(Duration::from_millis(200), 30, false), 7);
+        assert_eq!(unacked_limit(Duration::from_millis(250), 60, true), 18);
+        assert_eq!(unacked_limit(Duration::from_millis(350), 30, true), 13);
+        assert_eq!(unacked_limit(Duration::from_millis(450), 30, true), 16);
+        assert_eq!(unacked_limit(Duration::MAX, 60, true), 30);
+        assert_eq!(unacked_limit(Duration::MAX, 30, false), 9);
     }
 }

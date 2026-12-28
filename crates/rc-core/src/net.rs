@@ -44,10 +44,15 @@ pub struct ConnStats {
     pub sent_bytes: u64,
 }
 
-/// AsyncWrite::shutdown = FIN
+/// AsyncWrite::shutdown queues FIN locally.
+#[async_trait::async_trait]
 pub trait QuicSend: AsyncWrite + Send + Unpin {
     fn reset(&mut self, code: u32); // RESET_STREAM (영상 deadline 초과, 권한 철회)
     fn set_priority(&mut self, priority: i32); // Control/Input 10, Video 0, File -10
+    /// Wait for acknowledgment of a finished stream, when the transport supports it.
+    async fn wait_delivery(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 pub trait QuicRecv: AsyncRead + Send + Unpin {
     fn stop(&mut self, code: u32);
